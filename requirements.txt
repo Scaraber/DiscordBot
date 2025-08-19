@@ -1,0 +1,9 @@
+discord.py
+langchain
+langchain-core 
+langchain-community
+langchain-google-genai
+langchain-tavily
+langsmith
+tavily-python
+python-dotenv
