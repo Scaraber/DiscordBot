@@ -7,3 +7,4 @@ langchain-tavily
 langsmith
 tavily-python
 python-dotenv
+PyYAML

@@ -1,0 +1,6 @@
+agent_config:
+  current_persona_id: "basic_persona"
+
+personas:
+  basic_persona: "src_2/personas/basic_persona.txt"
+  nice_chinese_man: "src_2/personas/nice_chinese_man.txt"

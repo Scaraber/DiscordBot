@@ -68,5 +68,5 @@ GEMINI_MODEL_IDS='your_model_name_1,your_model_name_2'
 Run this command from the main project folder.
 
 ```
-py src\main.py
+py src_2\main.py
 ```
