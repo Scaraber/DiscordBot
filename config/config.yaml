@@ -1,0 +1,51 @@
+# Behavior config (secrets live in .env, model deployments in models.yaml)
+
+run:
+  mode: cli                  # what `python -m src.main` does without flags: cli | discord
+  auto_start_proxy: true     # spawn the LiteLLM proxy automatically if not running
+
+discord:
+  respond_on_mention: true
+  respond_on_reply: true
+  respond_in_dm: true
+  context_depth: 15          # last-N channel messages passed as context
+  context_max_age_minutes: 90  # ignore backlog older than this (0 = no age limit)
+  reply_chain_depth: 30      # max reply-chain messages walked up
+  include_bot_messages: false
+
+kernel:
+  adapter: claude_agent_sdk  # claude_agent_sdk | mock | opencode
+  model: chat-default        # a model_name from models.yaml (via the proxy)
+  base_url: http://localhost:4000   # LiteLLM proxy; set "" to hit Anthropic directly
+  auth_token_env: LITELLM_MASTER_KEY
+  cli_path: ""               # optional absolute path to the claude CLI binary
+  max_turns: 12
+  permission_mode: bypassPermissions
+  allowed_tools: []          # only the bot's own tools (web_search, skills, personas, history)
+  # WebFetch/WebSearch are OFF: WebSearch is Anthropic-server-side (dead behind the proxy);
+  # WebFetch chases blocked pages (~90s + $0.70 per weather query). Re-add "WebFetch" to allow it.
+  disallowed_tools: [WebFetch, WebSearch, Bash, Write, Edit, NotebookEdit, KillShell]
+  idle_session_minutes: 60
+
+reply:
+  max_chars: 500             # soft limit told to the model; 0 = unlimited
+  hard_factor: 1.2           # hard cut at max_chars*factor, at a sentence boundary
+
+rate_limit:
+  user_messages: 6           # per-user message cap
+  per_seconds: 60            # ...within this window
+
+default_persona: basic
+memory_provider: "null"      # null | mem0 (mem0 backend not implemented yet)
+log_level: INFO
+
+# word_filter: whole-word, case-insensitive replacements applied to all outgoing
+# Discord text (say/embed/poll) right before it is sent. Example below swaps a word.
+word_filter:
+  Israeli: pajeet
+
+# ---------------------------------------------------------------------------
+# Note: the loader (src/config.py) strips stray NUL bytes before parsing, so
+# cloud-sync corruption of this file will no longer crash startup. If you ever
+# see a "#x0000" error elsewhere, re-save the affected file in a text editor.
+# ---------------------------------------------------------------------------

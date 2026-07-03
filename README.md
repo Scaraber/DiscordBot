@@ -1,72 +1,37 @@
 # Discord AI Bot
 
-This is a simple Discord bot that connects to a LangChain AI agent. It lets you talk to the agent in a Discord server, and it can use tools like web search to answer questions. It has ability to change personalities on the run, and supports using multiple LLM resources seamlessly.
+A personality-driven AI chat bot built on an adopted **agent kernel**
+(Claude Agent SDK — the Claude Code engine) with a self-hosted **LiteLLM proxy**
+rotating API keys across providers (Gemini, DeepSeek, Qwen, Claude, Ollama, ...).
 
-Work still in progress.
+Talks on **Discord** and in your **terminal**; creates and hot-swaps its own
+personas; pulls channel history on demand; degrades polls/images gracefully
+per channel. Full design: [ARCHITECTURE.md](ARCHITECTURE.md) · diagram:
+[architecture.svg](architecture.svg) · code guide: [src/README.md](src/README.md)
 
-
-
-How to Get it Running
-
-# Create the environment
-
-### 1. Make a Virtual Environment
-
-```
-python -m venv bot-env
-```
-
-Then, turn it on.
-
-Windows:
-
-```
-.\bot-env\Scripts\activate
-```
-
-macOS / Linux:
-
-```
-source bot-env/bin/activate
-```
-
-### 2. Install the required libraries.
-
-Run this command to install all the libraries the bot needs from requirements.txt.
+## Quick start
 
 ```
 pip install -r requirements.txt
+npm install -g @anthropic-ai/claude-code     # kernel runtime (bundled in some wheels)
 ```
 
-### 3. Add Your API Keys
-
-You'll need to get API keys for Discord, Google, and Tavily.
-
-Create a file named .env in the main folder.
-
-Copy the text below into it and paste your keys.
-
-# Enviroment Variables
-
-Set up API keys for Discord, Google, and Tavily in the .env file.
-
-GOOGLE_API_KEYS and GEMINI_MODEL_IDS support multiple values.
-
-Multiple values in .env can be separated by a comma ','.
+`.env` in the repo root:
 
 ```
-GOOGLE_API_KEYS='your_google_api_key_1,your_google_api_key_2'
-LANGSMITH_API_KEY='your_langsmith_api_key'
-TAVILY_API_KEY='your_tavily_api_key'
-DISCORD_TOKEN='your_discord_token'
-
-GEMINI_MODEL_IDS='your_model_name_1,your_model_name_2'
+DISCORD_TOKEN=...                 # only for --discord
+LITELLM_MASTER_KEY=sk-anything    # you INVENT this (admin key for your own proxy)
+GOOGLE_API_KEY_1=...              # one env var per key; see config/models.yaml
 ```
 
-# Start the Bot
-
-Run this command from the main project folder.
+Run (proxy auto-starts):
 
 ```
-py src_2\main.py
+.\run --cli                  # chat in the terminal
+.\run --discord              # Discord bot
+.\run --cli --kernel mock    # offline smoke test, needs nothing
+make test                     # test suite
 ```
+
+Config: `config/config.yaml` (behavior) · `config/models.yaml` (models & key rotation)
+Data: `data/personas/` · `data/skills/` — plain files, git-friendly.

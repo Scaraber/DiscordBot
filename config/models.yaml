@@ -1,0 +1,63 @@
+# LiteLLM proxy config — the model & key rotation plane (ARCHITECTURE_v4.md §7).
+# Run: scripts/run_proxy.bat  (or .sh)
+# Docs: docs.litellm.ai/docs/routing (fallbacks, cooldowns, priority)
+#
+# Multiple keys for one provider = multiple deployments sharing a model_name;
+# the router load-balances, puts 429'd keys on cooldown, and falls back.
+# `order`: lower = tried first (free keys drain before paid reserves).
+
+model_list:
+  # ---- primary chat: Gemini free-tier keys (you already have several) ----
+  - model_name: chat-default
+    litellm_params:
+      model: gemini/gemini-2.5-flash
+      api_key: os.environ/GOOGLE_API_KEY_1
+      order: 1
+  - model_name: chat-default
+    litellm_params:
+      model: gemini/gemini-2.5-flash
+      api_key: os.environ/GOOGLE_API_KEY_2
+      order: 1
+
+  # ---- fallback tier: add keys in .env and uncomment what you have ----
+  # - model_name: chat-fallback
+  #   litellm_params:
+  #     model: deepseek/deepseek-chat
+  #     api_key: os.environ/DEEPSEEK_API_KEY
+  #     order: 2
+  # - model_name: chat-fallback
+  #   litellm_params:
+  #     model: openrouter/qwen/qwen3-235b-a22b
+  #     api_key: os.environ/OPENROUTER_API_KEY
+  #     order: 3
+  # - model_name: chat-fallback
+  #   litellm_params:
+  #     model: anthropic/claude-haiku-4-5
+  #     api_key: os.environ/ANTHROPIC_API_KEY
+  #     order: 4
+
+  # ---- cheap tier for memory extraction / summarization (tag: cheap) ----
+  - model_name: cheap
+    litellm_params:
+      model: gemini/gemini-2.5-flash-lite
+      api_key: os.environ/GOOGLE_API_KEY_1
+      order: 1
+
+  # ---- image generation deployments (imagegen service, later) ----
+  # - model_name: image-gen
+  #   litellm_params:
+  #     model: gemini/imagen-4
+  #     api_key: os.environ/GOOGLE_API_KEY_1
+
+litellm_settings:
+  num_retries: 2
+  request_timeout: 120
+  # fallbacks: [{"chat-default": ["chat-fallback"]}]   # enable once fallback keys exist
+  cooldown_time: 60          # seconds a 429'd deployment sits out
+  allowed_fails: 2           # failures before cooldown
+
+router_settings:
+  routing_strategy: simple-shuffle   # respects `order` priority groups
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY

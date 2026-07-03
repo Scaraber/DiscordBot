@@ -1,38 +1,114 @@
-# main.py
+"""One-command entrypoint (run from the repo root):
 
-import os
-import discord
+    python -m src.main              # mode from config/config.yaml (default: cli)
+    python -m src.main --cli        # chat in this terminal
+    python -m src.main --discord    # connect to Discord
+    python -m src.main --cli --kernel mock   # offline smoke test, no keys needed
+
+Startup: preflight (env keys, kernel CLI, proxy — auto-started if configured)
+-> build layers -> run the chosen channel adapter.
+"""
+from __future__ import annotations
+
+import argparse
 import asyncio
-from dotenv import load_dotenv
+import logging
 
-from llm_agent.agent import Agent
-from discord_scripts.discord_bot import DiscordBot
-from llm_agent.api_handler import ApiHandler
+from .bus import EventBus
+from .config import load_config
+from .kernel import build_kernel
+from .orchestrator.core import Orchestrator
+from .preflight import PreflightError, run_preflight
+from .services.memory import build_memory
+from .services.personas import PersonaStore
+from .sessions import SessionManager
+from .telemetry import setup_logging
+
+log = logging.getLogger(__name__)
 
 
-async def main():
-    """
-    Main function to configure and run the application.
-    This function orchestrates the setup of the agent and the Discord bot.
-    """
-    # Load environment variables from a .env file in the project root
-    load_dotenv()
-    DISCORD_TOKEN = os.getenv("DISCORD_TOKEN")
-    if not DISCORD_TOKEN:
-        print("Error: DISCORD_TOKEN not found in .env file. Bot cannot start.")
-        return
+def build_app(cfg):
+    bus = EventBus()
+    kernel = build_kernel(cfg)
+    sessions = SessionManager(kernel, cfg)
+    personas = PersonaStore(cfg.personas_dir)
+    memory = build_memory(cfg)
 
-    api_handler = ApiHandler()
+    from .gateway.history import HistoryRegistry
+    from .services.skills import SkillStore
+    history_registry = HistoryRegistry()
+    skill_store = SkillStore(cfg.skills_dir)
+    skill_store.ensure_plugin()
 
-    intents = discord.Intents.default()
-    intents.message_content = True
+    if hasattr(kernel, "set_tools_factory"):        # agent's self-service tools
+        from .services.context_tools import build_context_tools
+        from .services.personas.tools import build_persona_tools
+        from .services.skills.tools import build_skill_tools, build_web_tools
+        kernel.set_tools_factory(
+            lambda conversation_id: (
+                build_persona_tools(personas, sessions, conversation_id)
+                + build_context_tools(history_registry, conversation_id)
+                + build_web_tools()
+                + build_skill_tools(skill_store)
+            )
+        )
 
-    bot = DiscordBot(intents=intents, api_handler=api_handler)
+    orchestrator = Orchestrator(kernel, sessions, personas, memory, bus, cfg)
+    orchestrator.history_registry = history_registry   # adapters register fetchers here
+    orchestrator.skill_store = skill_store             # adapters expose /skills approve
 
-    await bot.start(DISCORD_TOKEN)
+    # Background wiring (services subscribe here as they land):
+    # bus.subscribe(Topics.TURN_COMPLETED, memory_extraction_handler)   # mem0, later
+    # bus.subscribe(Topics.IMAGE_REQUESTED, imagegen_queue_handler)     # imagegen, later
+
+    log.info(
+        "v4 app built: kernel=%s model=%s proxy=%s personas=%s",
+        cfg.kernel.adapter, cfg.kernel.model, cfg.kernel.base_url or "direct",
+        personas.list_names(),
+    )
+    return orchestrator, bus, cfg
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(prog="src", description="v4 agent bot")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--cli", action="store_true", help="chat in the terminal")
+    mode.add_argument("--discord", action="store_true", help="run the Discord bot")
+    parser.add_argument("--kernel", choices=["claude_agent_sdk", "mock", "opencode"],
+                        help="override kernel adapter (mock = no keys, no proxy)")
+    return parser.parse_args()
+
+
+async def _run_cli(cfg) -> None:
+    await run_preflight(cfg, "cli")
+    orchestrator, _, _ = build_app(cfg)
+    from .gateway.adapters.cli.repl import CliAdapter
+    await CliAdapter(orchestrator, cfg).run()
+
+
+def main() -> None:
+    args = parse_args()
+    cfg = load_config()
+    setup_logging(cfg.log_level)
+    if args.kernel:
+        cfg.kernel.adapter = args.kernel
+    if args.kernel == "mock":
+        cfg.kernel.base_url = ""          # mock needs no proxy
+    mode = "discord" if args.discord else "cli" if args.cli else cfg.run.mode
+
+    try:
+        if mode == "cli":
+            asyncio.run(_run_cli(cfg))
+        else:
+            asyncio.run(run_preflight(cfg, "discord"))
+            orchestrator, bus, cfg = build_app(cfg)
+            from .gateway.adapters.discord.bot import run_discord
+            run_discord(orchestrator, bus, cfg)
+    except PreflightError:
+        raise
+    except KeyboardInterrupt:
+        print("\nstopped.")
+
 
 if __name__ == "__main__":
-    try:
-        asyncio.run(main())
-    except KeyboardInterrupt:
-        print("\nBot shutting down.")
+    main()

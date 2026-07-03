@@ -1,10 +1,16 @@
-discord.py
-langchain
-langchain-core 
-langchain-community
-langchain-google-genai
-langchain-tavily
-langsmith
-tavily-python
+# v4 runtime (src/) — install: pip install -r requirements.txt
+# Also required once: npm install -g @anthropic-ai/claude-code   (kernel CLI runtime)
+discord.py>=2.4
+claude-agent-sdk>=0.2
+litellm[proxy]>=1.60
 python-dotenv
 PyYAML
+ddgs             # keyless web-search fallback (Tavily used if key set)
+
+# later phases (uncomment when the service lands):
+# mem0ai          # memory backend (services/memory/mem0_backend.py)
+# chromadb        # embedded vector store for mem0
+
+# dev
+pytest
+pytest-asyncio
