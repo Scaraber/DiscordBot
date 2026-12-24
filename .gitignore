@@ -9,6 +9,9 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 
+# created while running (usage, chats, settings, proxy config)
+/data/runtime/
+
 # backups
 /backups/
 /data.before-restore-*/

@@ -1,63 +1,71 @@
-# LiteLLM proxy config: which models and keys the bot uses.
-# The bot starts the proxy itself. By hand: litellm --config config/models.yaml --host 127.0.0.1 --port 4000
-# Docs: docs.litellm.ai/docs/routing (fallbacks, cooldowns, priority)
+# Which AI providers the bot may use, and in what order.
 #
-# Multiple keys for one provider = multiple deployments sharing a model_name;
-# the router load-balances, puts 429'd keys on cooldown, and falls back.
-# `order`: lower = tried first (free keys drain before paid reserves).
+# To add a key: use the admin app (run --admin). Or put it in .env under the name
+# in `key`, numbered if there are several (GROQ_API_KEY_1, GROQ_API_KEY_2, ...).
+# Entries without a key are skipped.
+#
+# Order: free entries first, top to bottom. When one is out of quota or down, the
+# next is tried within the same request. Paid entries come last, cheapest first,
+# and only while paid spending is below these limits (the admin app overrides them):
 
-model_list:
-  # ---- primary chat: Gemini free-tier keys (you already have several) ----
-  - model_name: chat-default
-    litellm_params:
-      model: gemini/gemini-3.8-flash
-      api_key: os.environ/GOOGLE_API_KEY_1
-      order: 1
-  - model_name: chat-default
-    litellm_params:
-      model: gemini/gemini-3.8-flash
-      api_key: os.environ/GOOGLE_API_KEY_2
-      order: 1
+paid_daily_limit_usd: 0      # 0 = never spend money. Try 0.25 to allow 25 cents a day.
+paid_monthly_limit_usd: 5    # never more than this in a calendar month
 
-  # ---- fallback tier: add keys in .env and uncomment what you have ----
-  # - model_name: chat-fallback
-  #   litellm_params:
-  #     model: deepseek/deepseek-flash
-  #     api_key: os.environ/DEEPSEEK_API_KEY
-  #     order: 2
-  # - model_name: chat-fallback
-  #   litellm_params:
-  #     model: openrouter/qwen/qwen3-235b-a22b
-  #     api_key: os.environ/OPENROUTER_API_KEY
-  #     order: 3
-  # - model_name: chat-fallback
-  #   litellm_params:
-  #     model: anthropic/claude-haiku-5-5
-  #     api_key: os.environ/ANTHROPIC_API_KEY
-  #     order: 4
+# A key counts as free because this file says so. Nobody but you can see whether a
+# key's account has billing turned on, so keep keys with billing under a paid entry.
 
-  # ---- cheap tier (not used by the bot yet) ----
-  - model_name: cheap
-    litellm_params:
-      model: gemini/gemini-3.5-flash-lite
-      api_key: os.environ/GOOGLE_API_KEY_1
-      order: 1
+providers:
+  google:                    # free quota is per Google project, and each model has its own
+    key: GOOGLE_API_KEY
+    link: https://aistudio.google.com/apikey
+    free: true
+    models: [gemini/gemini-3.8-flash, gemini/gemini-3.5-flash-lite]
 
-  # ---- image generation deployments (not used by the bot yet) ----
-  # - model_name: image-gen
-  #   litellm_params:
-  #     model: gemini/gemini-nano-banana-2.1   # paid tier only
-  #     api_key: os.environ/GOOGLE_API_KEY_1
+  groq:
+    key: GROQ_API_KEY
+    link: https://console.groq.com/keys
+    free: true
+    models: [groq/openai/gpt-oss-120b, groq/openai/gpt-oss-20b]
+    max_prompt_tokens: 7000  # free accounts get 8000 tokens a minute, so longer chats skip this one
 
+  zai:
+    title: Z.ai
+    key: ZAI_API_KEY
+    link: https://z.ai/manage-apikey/apikey-list
+    free: true
+    models: [zai/glm-4.7-flash]
+
+  openrouter_free:           # picks one of OpenRouter's free models
+    title: OpenRouter
+    key: OPENROUTER_API_KEY
+    link: https://openrouter.ai/keys
+    free: true
+    models: [openrouter/openrouter/free]
+
+  anthropic:
+    key: ANTHROPIC_API_KEY
+    link: https://platform.claude.com/settings/keys
+    models: [anthropic/claude-haiku-5-5]
+
+  deepseek:
+    title: DeepSeek
+    key: DEEPSEEK_API_KEY
+    link: https://platform.deepseek.com/api_keys
+    models: [deepseek/deepseek-flash]
+
+  google_paid:               # a Google key whose project has billing turned on
+    title: Google with billing
+    key: GOOGLE_PAID_API_KEY
+    link: https://aistudio.google.com/apikey
+    models: [gemini/gemini-3.5-flash-lite]
+
+  # Any provider from https://docs.litellm.ai/docs/providers works the same way.
+  # `params` is passed on to LiteLLM. A model on your own computer needs no key:
+  # ollama:
+  #   free: true
+  #   models: [ollama_chat/qwen3:8b]
+  #   params: {api_base: http://127.0.0.1:11434}
+
+# Passed on to LiteLLM (docs.litellm.ai/docs/proxy/config_settings).
 litellm_settings:
-  num_retries: 2
   request_timeout: 120
-  # fallbacks: [{"chat-default": ["chat-fallback"]}]   # enable once fallback keys exist
-  cooldown_time: 60          # seconds a 429'd deployment sits out
-  allowed_fails: 2           # failures before cooldown
-
-router_settings:
-  routing_strategy: simple-shuffle   # respects `order` priority groups
-
-general_settings:
-  master_key: os.environ/LITELLM_MASTER_KEY

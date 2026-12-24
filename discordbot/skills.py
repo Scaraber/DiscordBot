@@ -121,6 +121,26 @@ class SkillStore:
         log.info("skill approved: %s", name)
         return True
 
+    def turn_off(self, name: str) -> bool:
+        """Move a live skill back to waiting."""
+        if name not in self.list_live():
+            return False
+        dest = self.pending / name
+        if dest.exists():
+            shutil.rmtree(dest)
+        shutil.move(str(self.live / name), str(dest))
+        log.info("skill turned off: %s", name)
+        return True
+
+    def text(self, name: str) -> str:
+        """What a skill tells the bot, for reading before approval."""
+        folder = self.live if name in self.list_live() else self.pending if name in self.list_pending() else None
+        return (folder / name / "SKILL.md").read_text(encoding="utf-8", errors="replace") if folder else ""
+
+    def files(self, name: str) -> list[str]:
+        folder = self.live if name in self.list_live() else self.pending
+        return sorted(p.relative_to(folder / name).as_posix() for p in (folder / name).rglob("*") if p.is_file())
+
     def reject(self, name: str) -> bool:
         if name not in self.list_pending():
             return False

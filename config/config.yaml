@@ -20,6 +20,7 @@ kernel:
   auth_token_env: LITELLM_MASTER_KEY
   cli_path: ""               # optional absolute path to the claude CLI binary
   max_turns: 12
+  idle_minutes: 30           # a chat this quiet starts fresh next time; long chats cost more per message
   permission_mode: dontAsk   # anything not explicitly allowed is denied, never prompted
   allowed_tools: []          # extra built-in tools; the bot's own tools and skills are always on
   # WebFetch/WebSearch are OFF: WebSearch is Anthropic-server-side (dead behind the proxy);
@@ -32,8 +33,14 @@ reply:
   hard_factor: 1.2           # hard cut at max_chars*factor, at a sentence boundary
 
 rate_limit:
-  user_messages: 6           # per-user message cap
+  user_messages: 6           # per-user burst cap
   per_seconds: 60            # ...within this window
+
+user_limits:                 # fair use per Discord account; the admin app overrides these
+  enabled: true
+  messages: 30               # per window. A heavy message (long chat, web search) counts as up to 10
+  window_hours: 5            # starts with a person's first message, then refills completely
+  weekly_messages: 200       # the same, over 7 days
 
 default_persona: basic
 log_level: INFO

@@ -75,7 +75,7 @@ async def test_render_every_action():
 
 async def test_slash_commands(adapter):
     commands = {c.name: c for c in adapter.tree.get_commands()}
-    assert set(commands) == {"persona", "skills", "health"}
+    assert set(commands) == {"persona", "skills", "usage", "health"}
     for command in commands.values():
         command.to_dict(adapter.tree)            # payload Discord receives on sync
 
