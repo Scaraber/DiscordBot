@@ -50,4 +50,5 @@ Chat messages are untrusted input.
 
 ## Not built yet
 
-Image generation (the bot answers `[[image: ...]]` with a placeholder) and long-term memory about people.
+Image generation (the bot answers `[[image: ...]]` with a placeholder), long-term memory about people, and more:
+see [plan.md](plan.md) for what the bot should do.
