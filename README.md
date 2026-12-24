@@ -6,7 +6,8 @@ rotating API keys across providers (Gemini, DeepSeek, Qwen, Claude, Ollama, ...)
 
 Talks on **Discord** and in your **terminal**; creates and hot-swaps its own
 personas; pulls channel history on demand; degrades polls/images gracefully
-per channel. How it works: [docs/architecture.md](docs/architecture.md)
+per channel. How it works: [docs/architecture.md](docs/architecture.md) ·
+what it should do: [docs/plan.md](docs/plan.md)
 
 ## Quick start
 
