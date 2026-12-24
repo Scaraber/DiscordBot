@@ -1,0 +1,26 @@
+[Unit]
+Description=Discord AI bot
+Wants=network-online.target
+After=network-online.target
+# Nothing to run until the keys have been sent (server.bat keys)
+# or entered on the admin page. One of the two files is enough.
+ConditionPathExists=|/var/lib/discordbot/.discord-bot/.env
+ConditionPathExists=|/var/lib/discordbot/.discord-bot/keys.db
+StartLimitIntervalSec=0
+
+[Service]
+# opens the encrypted key database; only root can read the original
+LoadCredential=discord-bot-master:/etc/discord-bot/master.key
+ExecStart=/opt/discordbot/.venv/bin/python -m discordbot --discord
+# SIGINT lets the bot leave Discord cleanly; helpers that outlive it are killed.
+KillSignal=SIGINT
+KillMode=mixed
+TimeoutStopSec=30
+# Retry forever, but ever more slowly, so a wrong token cannot hammer Discord.
+Restart=always
+RestartSec=10
+RestartSteps=6
+RestartMaxDelaySec=15min
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,4 @@
+# Files that run on the Linux server must keep Linux line endings, even in a Windows checkout.
+*.sh            text eol=lf
+/deploy/**      text eol=lf
+*.bat           text eol=crlf

@@ -1,0 +1,12 @@
+#cloud-config
+# First start of the server: fetch the bot and hand over to its installer.
+package_update: true
+packages: [git]
+runcmd:
+  - |
+    for attempt in 1 2 3 4 5; do
+      rm -rf /opt/discordbot
+      git clone --quiet --branch '${bot_version}' https://github.com/Scaraber/DiscordBot.git /opt/discordbot && break
+      sleep 20
+    done
+    /opt/discordbot/deploy/server/install.sh
