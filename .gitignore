@@ -8,3 +8,7 @@ __pycache__/
 /bot-env/
 .pytest_cache/
 .ruff_cache/
+
+# backups
+/backups/
+/data.before-restore-*/

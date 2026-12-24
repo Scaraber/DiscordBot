@@ -4,4 +4,21 @@ rem   run              (terminal chat; proxy auto-starts)
 rem   run --discord    (Discord bot)
 rem   run --cli --kernel mock   (offline smoke test, no keys needed)
 cd /d "%~dp0"
-python -m src.main %*
+where uv >nul 2>nul
+if not errorlevel 1 (
+    rem installs or updates the libraries when needed, then starts
+    uv run --locked python -m src.main %*
+    exit /b
+)
+if exist .venv\Scripts\python.exe (
+    .venv\Scripts\python.exe -m src.main %*
+    exit /b
+)
+python -c "import discord, claude_agent_sdk" >nul 2>nul
+if not errorlevel 1 (
+    python -m src.main %*
+    exit /b
+)
+echo The bot's libraries are not installed. Run this once, open a new window, and try again:
+echo     winget install --id=astral-sh.uv -e
+exit /b 1

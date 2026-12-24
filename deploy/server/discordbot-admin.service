@@ -1,0 +1,11 @@
+# Never enabled: `discordbotctl admin` starts it for one visit. It listens on
+# 127.0.0.1:4100 only, so it is reachable solely through an SSH tunnel.
+[Unit]
+Description=Discord AI bot: private admin page
+
+[Service]
+ExecStart=/opt/discordbot/.venv/bin/python -m src.main --admin
+KillSignal=SIGINT
+KillMode=mixed
+TimeoutStopSec=15
+RuntimeMaxSec=4h

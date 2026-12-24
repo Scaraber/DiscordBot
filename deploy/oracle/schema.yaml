@@ -1,0 +1,36 @@
+# The form that Oracle's Resource Manager shows.
+title: Discord bot server
+schemaVersion: 1.1.0
+version: "20190304"
+locale: en
+variableGroups:
+  - title: Fill in these two
+    variables: [ssh_public_key, my_ip]
+  - title: Only if needed
+    variables: [availability_domain_number, bot_version]
+  - title: Filled in by Oracle
+    visible: false
+    variables: [tenancy_ocid, compartment_ocid, region]
+variables:
+  ssh_public_key:
+    type: text
+    title: SSH public key
+    required: true
+  my_ip:
+    type: string
+    title: Your home IPv4 address
+    required: true
+  availability_domain_number:
+    type: enum
+    title: Availability domain
+    enum: ["1", "2", "3"]
+    default: "1"
+  bot_version:
+    type: string
+    title: Bot version
+    default: master
+outputs:
+  server_ip:
+    type: string
+    title: Server address
+    visible: true

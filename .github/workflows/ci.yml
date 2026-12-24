@@ -23,3 +23,16 @@ jobs:
       - run: uv sync --locked
       - run: uv run ruff check src tests
       - run: uv run pytest -q
+      - name: Start script answers a message
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then start='cmd //c run.bat'; else start=./run.sh; fi
+          (echo hello; sleep 5) | $start --cli --kernel mock | tee output.txt
+          grep -q 'bot>' output.txt
+      - name: Server commands load in Windows PowerShell
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: server.bat help | findstr /c:"server connect"
+      - name: Check the server scripts
+        if: runner.os == 'Linux'
+        run: shellcheck --severity=warning run.sh deploy/server/install.sh deploy/server/discordbotctl

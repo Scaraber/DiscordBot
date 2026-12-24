@@ -1,0 +1,22 @@
+[Unit]
+Description=Discord AI bot
+Wants=network-online.target
+After=network-online.target
+# Nothing to run until the keys have been sent (server.bat keys)
+ConditionPathExists=/var/lib/discordbot/.discord-bot/.env
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/opt/discordbot/.venv/bin/python -m src.main --discord
+# SIGINT lets the bot leave Discord cleanly; helpers that outlive it are killed.
+KillSignal=SIGINT
+KillMode=mixed
+TimeoutStopSec=30
+# Retry forever, but ever more slowly, so a wrong token cannot hammer Discord.
+Restart=always
+RestartSec=10
+RestartSteps=6
+RestartMaxDelaySec=15min
+
+[Install]
+WantedBy=multi-user.target
