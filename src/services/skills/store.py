@@ -18,6 +18,8 @@ import re
 import shutil
 from pathlib import Path
 
+import yaml
+
 log = logging.getLogger(__name__)
 
 FRONTMATTER = """---
@@ -27,6 +29,31 @@ description: {description}
 
 {instructions}
 """
+
+_FRONTMATTER_RE = re.compile(r"\A\ufeff?---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)(.*)\Z", re.S)
+SAFE_KEYS = ("name", "description", "license", "compatibility", "metadata")
+
+
+def make_inert(folder: Path) -> None:
+    """Leave a skill with instructions only. Frontmatter can also declare hooks
+    (shell commands the runtime would run on this computer) and tool grants, and
+    dot-folders can hold plugin config, so everything not known safe is dropped."""
+    for path in list(folder.rglob("*")):
+        if path.name.startswith(".") and path.exists():
+            shutil.rmtree(path) if path.is_dir() else path.unlink()
+    for path in folder.rglob("*"):
+        if path.is_file() and path.name.lower() == "skill.md":
+            text = path.read_text(encoding="utf-8", errors="replace")
+            match = _FRONTMATTER_RE.match(text)
+            try:
+                meta = yaml.safe_load(match.group(1)) if match else None
+            except yaml.YAMLError:
+                meta = None
+            meta = meta if isinstance(meta, dict) else {}
+            kept = {"name": path.parent.name, **{k: meta[k] for k in SAFE_KEYS if k in meta}}
+            body = match.group(2) if match else text
+            front = yaml.safe_dump(kept, sort_keys=False, allow_unicode=True)
+            path.write_text(f"---\n{front}---\n\n{body.lstrip()}", encoding="utf-8")
 
 
 class SkillStore:
@@ -64,7 +91,8 @@ class SkillStore:
         folder = self.pending / safe
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "SKILL.md").write_text(
-            FRONTMATTER.format(name=safe, description=description.strip()[:1024],
+            # JSON-quoted (valid YAML) so a description can't smuggle in extra frontmatter keys
+            FRONTMATTER.format(name=safe, description=json.dumps(description.strip()[:1024], ensure_ascii=False),
                                instructions=instructions.strip()),
             encoding="utf-8",
         )
@@ -82,9 +110,10 @@ class SkillStore:
         return target
 
     def approve(self, name: str) -> bool:
-        src = self.pending / name
-        if not (src / "SKILL.md").exists():
+        if name not in self.list_pending():        # also rules out paths like "../.."
             return False
+        src = self.pending / name
+        make_inert(src)
         dest = self.live / name
         if dest.exists():
             shutil.rmtree(dest)
@@ -93,9 +122,9 @@ class SkillStore:
         return True
 
     def reject(self, name: str) -> bool:
-        src = self.pending / name
-        if not src.exists():
+        if name not in self.list_pending():
             return False
+        src = self.pending / name
         shutil.rmtree(src)
         log.info("skill rejected: %s", name)
         return True

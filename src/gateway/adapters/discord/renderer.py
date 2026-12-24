@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import datetime
 import logging
-import re
 
 import discord
 
@@ -27,18 +26,6 @@ log = logging.getLogger(__name__)
 
 MAX_LEN = 2000
 ALLOWED_MENTIONS = discord.AllowedMentions(users=True, everyone=False, roles=False)
-
-
-def apply_word_filter(text: str, word_filter: dict[str, str]) -> str:
-    """Whole-word, case-insensitive replacement of outgoing text."""
-    if not text or not word_filter:
-        return text
-    pattern = re.compile(
-        r"\b(" + "|".join(re.escape(word) for word in word_filter) + r")\b",
-        re.IGNORECASE,
-    )
-    lookup = {word.lower(): replacement for word, replacement in word_filter.items()}
-    return pattern.sub(lambda m: lookup[m.group(0).lower()], text)
 
 
 def chunk_text(text: str, limit: int = MAX_LEN) -> list[str]:
@@ -59,14 +46,13 @@ def chunk_text(text: str, limit: int = MAX_LEN) -> list[str]:
     return chunks
 
 
-async def render(actions: list[Action], trigger: discord.Message, word_filter: dict[str, str] | None = None) -> None:
+async def render(actions: list[Action], trigger: discord.Message) -> None:
     channel = trigger.channel
     first_send = True
     for action in actions:
         try:
             if isinstance(action, SayAction):
-                text = apply_word_filter(action.text, word_filter)
-                for chunk in chunk_text(text):
+                for chunk in chunk_text(action.text):
                     if first_send:
                         await trigger.reply(chunk, allowed_mentions=ALLOWED_MENTIONS)
                         first_send = False
@@ -74,18 +60,18 @@ async def render(actions: list[Action], trigger: discord.Message, word_filter: d
                         await channel.send(chunk, allowed_mentions=ALLOWED_MENTIONS)
             elif isinstance(action, PollAction):
                 poll = discord.Poll(
-                    question=apply_word_filter(action.question, word_filter)[:300],
+                    question=action.question[:300],
                     duration=datetime.timedelta(hours=max(1, min(action.duration_hours, 768))),
                     multiple=action.multi,
                 )
                 for answer in action.answers[:10]:
-                    poll.add_answer(text=apply_word_filter(answer, word_filter)[:55])
+                    poll.add_answer(text=answer[:55])
                 await channel.send(poll=poll)   # never combined with attachments
                 first_send = False
             elif isinstance(action, EmbedAction):
                 embed = discord.Embed(
-                    title=apply_word_filter(action.title, word_filter)[:256] or None,
-                    description=apply_word_filter(action.description, word_filter)[:4096] or None,
+                    title=action.title[:256] or None,
+                    description=action.description[:4096] or None,
                     url=action.url or None,
                 )
                 if action.image_url:

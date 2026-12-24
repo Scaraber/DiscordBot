@@ -63,9 +63,9 @@ async def test_render_every_action():
     await render(
         [SayAction("a cat " + "x" * 2500), PollAction("Q?", ["a", "b"], multi=True), EmbedAction("t", "d"),
          ReactAction("🔥"), ThreadAction("tangent")],
-        message, word_filter={"cat": "dog"},
+        message,
     )
-    assert message.reply.call_args.args[0].startswith("a dog")
+    assert message.reply.call_args.args[0].startswith("a cat")
     sent = [c.kwargs for c in message.channel.send.call_args_list]
     poll = next(k["poll"] for k in sent if "poll" in k)
     assert poll.multiple and [a.text for a in poll.answers] == ["a", "b"]
@@ -89,6 +89,15 @@ async def test_slash_commands(adapter):
     assert "kernel:" in interaction.response.send_message.call_args.args[0]
 
     adapter.orchestrator.skill_store.create_pending("dice", "roll", "roll dice")
+    interaction.permissions = discord.Permissions.none()
+    for action in ("approve", "reject"):
+        await commands["skills"].callback(interaction, action, "dice")
+        assert "Only server admins" in interaction.response.send_message.call_args.args[0]
+    assert adapter.orchestrator.skill_store.list_pending() == ["dice"]
+    await commands["skills"].callback(interaction)          # listing stays open to everyone
+    assert "dice" in interaction.response.send_message.call_args.args[0]
+
+    interaction.permissions = discord.Permissions(administrator=True)
     await commands["skills"].callback(interaction, "approve", "dice")
     interaction.response.defer.assert_awaited_once()
     assert "live now" in interaction.followup.send.call_args.args[0]

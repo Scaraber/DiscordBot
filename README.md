@@ -25,7 +25,9 @@ pip install -r requirements.txt
 
 The Claude Code runtime ships inside `claude-agent-sdk`, so no npm install is needed.
 
-`.env` in the repo root:
+`.env` in the repo root, or better in `.discord-bot/.env` in your home folder
+(`C:\Users\you\.discord-bot\.env`), away from the bot's files. If both exist, the
+home folder one is used:
 
 ```
 DISCORD_TOKEN=...                 # only for --discord

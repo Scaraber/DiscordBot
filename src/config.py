@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = REPO_ROOT / "config" / "config.yaml"
 DATA_DIR = REPO_ROOT / "data"
+PRIVATE_ENV_FILE = Path.home() / ".discord-bot" / ".env"   # keys kept away from the bot's folder
 
 
 @dataclass
@@ -29,7 +30,7 @@ class DiscordConfig:
 class KernelConfig:
     adapter: str = "claude_agent_sdk"
     model: str = "chat-default"
-    base_url: str = "http://localhost:4000"
+    base_url: str = "http://127.0.0.1:4000"
     auth_token_env: str = "LITELLM_MASTER_KEY"
     cli_path: str = ""
     max_turns: int = 12
@@ -71,7 +72,6 @@ class Config:
     skills_dir: Path = DATA_DIR / "skillpack"
     memory_provider: str = "null"
     log_level: str = "INFO"
-    word_filter: dict[str, str] = field(default_factory=dict)
 
 
 def _apply(section_obj, data: dict) -> None:
@@ -94,7 +94,7 @@ def _read_yaml_clean(cfg_path: Path) -> dict:
 
 
 def load_config(path: Path | None = None) -> Config:
-    load_dotenv(REPO_ROOT / ".env")
+    load_dotenv(PRIVATE_ENV_FILE if PRIVATE_ENV_FILE.exists() else REPO_ROOT / ".env")
     cfg = Config()
     cfg_path = path or CONFIG_PATH
     if cfg_path.exists():
@@ -107,7 +107,5 @@ def load_config(path: Path | None = None) -> Config:
         for key in ("default_persona", "memory_provider", "log_level"):
             if key in raw:
                 setattr(cfg, key, raw[key])
-        if raw.get("word_filter"):
-            cfg.word_filter = {str(k): str(v) for k, v in raw["word_filter"].items()}
     cfg.discord.token = os.getenv("DISCORD_TOKEN", cfg.discord.token)
     return cfg

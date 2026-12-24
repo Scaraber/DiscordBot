@@ -40,7 +40,7 @@ event bus; the kernel is a stdio subprocess. Network surface:
 |---|---|---|
 | — | Discord websocket (outbound) | the Discord adapter |
 | — | stdin/stdout | the CLI adapter |
-| localhost:4000 | LiteLLM proxy (its own admin API: /health, /model/info...) | the bot (model calls); you (debugging) |
+| 127.0.0.1:4000 | LiteLLM proxy (its own admin API: /health, /model/info...) | the bot (model calls); you (debugging) |
 | localhost:8080 | dashboard (planned) | you |
 
 ## Layout

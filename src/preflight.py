@@ -115,7 +115,7 @@ async def ensure_proxy(cfg) -> None:
     port = str(urlparse(base_url).port or 4000)
     log.info("starting LiteLLM proxy on port %s ...", port)
     proc = subprocess.Popen(  # noqa: ASYNC220 — startup only, must outlive this coroutine
-        [litellm_bin, "--config", str(REPO_ROOT / "config" / "models.yaml"), "--port", port],
+        [litellm_bin, "--config", str(REPO_ROOT / "config" / "models.yaml"), "--host", "127.0.0.1", "--port", port],   # this computer only, never the network
         stdout=subprocess.DEVNULL,
         stderr=subprocess.STDOUT,
         cwd=REPO_ROOT,

@@ -25,7 +25,7 @@ test:
 	uv run python -m pytest -q
 
 proxy:
-	uv run litellm --config config/models.yaml --port 4000
+	uv run litellm --config config/models.yaml --host 127.0.0.1 --port 4000
 
 install:
 	uv sync

@@ -17,11 +17,13 @@ kernel.cli_path in config.yaml to use another one.
 """
 from __future__ import annotations
 
+import json
 import logging
 import os
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 
+from ..secrets import secret_env_names
 from .port import KernelEvent, KernelSession
 
 log = logging.getLogger(__name__)
@@ -40,6 +42,7 @@ RUNTIME_ENV = {
     "CLAUDE_CODE_DISABLE_BUNDLED_SKILLS": "1",      # coding skills; only ours are wanted
     "CLAUDE_CODE_DISABLE_TERMINAL_TITLE": "1",      # saves one model call per session
     "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
+    "CLAUDE_CODE_MAX_RETRIES": "2",                 # the proxy already retries; answer within seconds
     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
 }
 
@@ -80,7 +83,9 @@ class ClaudeAgentSdkKernel:
     def _build_options(self, system_prompt: str, conversation_id: str):
         from claude_agent_sdk import ClaudeAgentOptions, HookMatcher, create_sdk_mcp_server
 
-        env = dict(RUNTIME_ENV)
+        # The subprocess inherits our environment: blank the keys it has no use for.
+        env = {name: "" for name in secret_env_names() if not name.startswith("ANTHROPIC_")}
+        env.update(RUNTIME_ENV)
         if self._cfg.base_url:
             env["ANTHROPIC_BASE_URL"] = self._cfg.base_url
             token = os.getenv(self._cfg.auth_token_env, "")
@@ -110,6 +115,7 @@ class ClaudeAgentSdkKernel:
             hooks={"PreToolUse": [HookMatcher(
                 matcher="Read", hooks=[read_guard(self._plugin_dir / "skills")])]},
             cli_path=self._cfg.cli_path or None,
+            settings=json.dumps({"disableSkillShellExecution": True}),   # no !`cmd` in SKILL.md
             setting_sources=[],          # ignore host machine's ~/.claude settings
             plugins=[{"type": "local", "path": str(self._plugin_dir)}],
             skills="all",                # kernel discovers data/skillpack/skills/*/SKILL.md

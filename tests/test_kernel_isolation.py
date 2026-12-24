@@ -58,3 +58,45 @@ def test_shipped_config_loads():
     cfg = load_config()
     assert cfg.kernel.permission_mode == "dontAsk"
     assert cfg.kernel.allowed_tools == []
+
+
+def test_keys_are_hidden_from_the_runtime(tmp_path, monkeypatch):
+    monkeypatch.setenv("DISCORD_TOKEN", "discord-secret")
+    monkeypatch.setenv("GOOGLE_API_KEY_1", "google-secret")
+    monkeypatch.setenv("LITELLM_MASTER_KEY", "sk-master-secret")
+    env = make_kernel(tmp_path)._build_options("persona", "c").env
+    assert env["DISCORD_TOKEN"] == env["GOOGLE_API_KEY_1"] == env["LITELLM_MASTER_KEY"] == ""
+    assert env["ANTHROPIC_AUTH_TOKEN"] == "sk-master-secret"      # the one it needs
+
+
+def test_redact(monkeypatch):
+    from src.secrets import redact
+
+    monkeypatch.setenv("DISCORD_TOKEN", "discord-secret")
+    assert redact("it is discord-secret!") == "it is [hidden]!"
+    assert redact("GET https://x/y?key=AIzaOther&a=1") == "GET https://x/y?key=[hidden]&a=1"
+    assert redact("monkey business") == "monkey business"
+
+
+def test_private_env_file_wins(tmp_path, monkeypatch):
+    private = tmp_path / ".env"
+    private.write_text("DISCORD_TOKEN=from-private-file\n")
+    monkeypatch.setenv("DISCORD_TOKEN", "x")            # restored after the test
+    monkeypatch.delenv("DISCORD_TOKEN")
+    monkeypatch.setattr("src.config.PRIVATE_ENV_FILE", private)
+    assert load_config().discord.token == "from-private-file"
+
+
+def test_skill_names_and_descriptions_cannot_escape(tmp_path):
+    import yaml
+
+    from src.services.skills import SkillStore
+
+    store = SkillStore(tmp_path / "pack")
+    store.ensure_plugin()
+    for name in ("..", "../..", "../skills", ""):
+        assert store.reject(name) is False and store.approve(name) is False
+    assert store.root.exists()
+    store.create_pending("x", 'a: "b"\nhooks: evil', "body")
+    front = (store.pending / "x" / "SKILL.md").read_text().split("---")[1]
+    assert set(yaml.safe_load(front)) == {"name", "description"}

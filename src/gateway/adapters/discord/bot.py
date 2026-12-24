@@ -20,6 +20,10 @@ from .renderer import render
 log = logging.getLogger(__name__)
 
 
+def _is_admin(interaction: discord.Interaction) -> bool:
+    return interaction.guild is not None and interaction.permissions.administrator
+
+
 class DiscordAdapter(discord.Client):
     def __init__(self, orchestrator: Orchestrator, bus: EventBus, cfg) -> None:
         intents = discord.Intents.default()
@@ -57,7 +61,7 @@ class DiscordAdapter(discord.Client):
             actions = await self.orchestrator.handle(envelope)
         if actions:
             log.info("discord out  | rendering %d action(s)", len(actions))
-            await render(actions, message, word_filter=self.cfg.word_filter)
+            await render(actions, message)
         else:
             log.info("discord out  | nothing to send")
 
@@ -113,6 +117,11 @@ class DiscordAdapter(discord.Client):
             store = getattr(self.orchestrator, "skill_store", None)
             if store is None:
                 await interaction.response.send_message("Skills aren't enabled.", ephemeral=True)
+                return
+            if action != "list" and not _is_admin(interaction):
+                await interaction.response.send_message(
+                    "Only server admins can approve or reject skills (run this in the server, not in a DM).",
+                    ephemeral=True)
                 return
             if action == "approve" and name:
                 await interaction.response.defer()      # closing sessions can outlast the 3s reply window

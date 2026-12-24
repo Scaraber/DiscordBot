@@ -13,6 +13,7 @@ import time
 from ..bus import EventBus, Topics
 from ..gateway.envelope import MessageEnvelope
 from ..kernel.port import KernelPort
+from ..secrets import redact
 from ..services.memory.provider import MemoryProvider
 from ..services.personas.store import PersonaStore
 from ..sessions.manager import SessionManager
@@ -98,9 +99,9 @@ class Orchestrator:
             if error and not chunks:
                 log.error("turn failed (%s): %s", env.conversation_id, error)
                 from ..errors import humanize
-                return [SayAction(humanize(error))]
+                return [SayAction(redact(humanize(error)))]
 
-            reply_text = "\n".join(c for c in chunks if c).strip()
+            reply_text = redact("\n".join(c for c in chunks if c).strip())
             actions = compose(reply_text, env.capabilities) if reply_text else []
             actions = [self._enforce_length(a) for a in actions]
 
