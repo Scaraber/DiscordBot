@@ -5,26 +5,17 @@ is genuinely one command.
 """
 from __future__ import annotations
 
-import asyncio
-import atexit
 import importlib.util
 import logging
 import os
-import re
 import shutil
-import subprocess
 import sys
 from pathlib import Path
-from urllib.parse import urlparse
 
-import aiohttp
-
-from .config import REPO_ROOT
+from .models import ModelsConfigError, build_plan, load_models
+from .proxy_runner import ProxyError, ProxyRunner, proxy_alive
 
 log = logging.getLogger(__name__)
-
-_ENV_REF = re.compile(r"os\.environ/([A-Z0-9_]+)")
-
 
 class PreflightError(SystemExit):
     def __init__(self, message: str) -> None:
@@ -32,25 +23,20 @@ class PreflightError(SystemExit):
 
 
 # ------------------------------------------------------------------ checks
-def check_env_keys(models_yaml: Path, kernel_cfg) -> list[str]:
-    """Every os.environ/X referenced by models.yaml must exist in the env.
-    Returns warnings for missing optional ones; raises on fatal ones."""
-    warnings: list[str] = []
-    if not models_yaml.exists():
-        raise PreflightError(f"missing {models_yaml} — the proxy has no model config")
-    text = models_yaml.read_text(encoding="utf-8")
-    active = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
-    missing = [name for name in sorted(set(_ENV_REF.findall(active))) if not os.getenv(name)]
-    if kernel_cfg.base_url and os.getenv(kernel_cfg.auth_token_env) is None:
-        missing.append(kernel_cfg.auth_token_env)
-    for name in missing:
-        if name == kernel_cfg.auth_token_env:
-            raise PreflightError(
-                f"{name} is not set in .env — invent one (any random string, e.g. sk-mybot-1234). "
-                "It's the admin password for your own LiteLLM proxy, not something you obtain."
-            )
-        warnings.append(f"env var {name} is referenced in models.yaml but not set — that deployment will fail")
-    return warnings
+def check_models() -> list[str]:
+    """Is there a model that can answer? Returns warnings; raises when nothing can."""
+    try:
+        plan = build_plan(load_models(), os.environ)
+    except ModelsConfigError as exc:
+        raise PreflightError(f"config/models.yaml: {exc}") from None
+    if not plan.usable:
+        reason = "\n  ".join(plan.warnings) or "no AI key is set"
+        raise PreflightError(
+            f"no AI model can be used: {reason}\n"
+            "  Fix: add a key with  run --admin  (a free Gemini key: https://aistudio.google.com/apikey)"
+        )
+    log.info("models, in order: %s", plan.summary())
+    return plan.warnings
 
 
 def check_kernel_cli(kernel_cfg) -> None:
@@ -81,69 +67,40 @@ def check_discord_token(cfg) -> None:
 
 
 # ------------------------------------------------------------ proxy handling
-async def proxy_alive(base_url: str) -> bool:
-    url = base_url.rstrip("/") + "/health/liveliness"
-    try:
-        async with aiohttp.ClientSession() as http:
-            async with http.get(url, timeout=aiohttp.ClientTimeout(total=2)) as resp:
-                return resp.status < 500
-    except Exception:  # noqa: BLE001
-        return False
-
-
-async def ensure_proxy(cfg) -> None:
+async def ensure_proxy(cfg) -> ProxyRunner | None:
+    """Returns the runner if the bot started the proxy itself."""
     base_url = cfg.kernel.base_url
     if not base_url:
-        return                                    # direct-to-provider mode
+        return None                               # direct-to-provider mode
     if await proxy_alive(base_url):
-        log.info("proxy already running at %s", base_url)
-        return
+        log.info("proxy already running at %s (restart it yourself after changing keys)", base_url)
+        if not os.getenv(cfg.kernel.auth_token_env):
+            raise PreflightError(f"a proxy is already running, but {cfg.kernel.auth_token_env} is not set in .env. "
+                                 "Stop that proxy, or set the same value for both.")
+        return None
     if not cfg.run.auto_start_proxy:
         raise PreflightError(
             f"LiteLLM proxy is not reachable at {base_url}.\n"
             "  Fix: start it with scripts/run_proxy.bat (or .sh), or set run.auto_start_proxy: true"
         )
-
-    # look next to this interpreter first, so an unactivated venv works too
-    search_path = os.pathsep.join([str(Path(sys.executable).parent), os.environ.get("PATH", "")])
-    litellm_bin = shutil.which("litellm", path=search_path)
-    if not litellm_bin:
-        raise PreflightError(
-            "auto_start_proxy is on, but the 'litellm' command is missing.\n"
-            "  Fix: uv sync   (or: pip install -r requirements.txt)"
-        )
-    port = str(urlparse(base_url).port or 4000)
-    log.info("starting LiteLLM proxy on port %s ...", port)
-    proc = subprocess.Popen(  # noqa: ASYNC220 — startup only, must outlive this coroutine
-        [litellm_bin, "--config", str(REPO_ROOT / "config" / "models.yaml"), "--host", "127.0.0.1", "--port", port],   # this computer only, never the network
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.STDOUT,
-        cwd=REPO_ROOT,
-    )
-    atexit.register(proc.terminate)
-
-    for _ in range(45):
-        if proc.poll() is not None:
-            raise PreflightError(
-                "the proxy exited immediately — usually a models.yaml error or a busy port. "
-                "Run scripts/run_proxy manually to see its output."
-            )
-        if await proxy_alive(base_url):
-            log.info("proxy is up")
-            return
-        await asyncio.sleep(1)
-    raise PreflightError("proxy did not become healthy within 45s — run scripts/run_proxy manually to debug")
+    if importlib.util.find_spec("litellm") is None:
+        raise PreflightError("litellm is not installed.\n  Fix: uv sync   (or: pip install -r requirements.txt)")
+    runner = ProxyRunner(base_url, cfg.kernel.auth_token_env)
+    try:
+        await runner.start()
+    except ProxyError as exc:
+        raise PreflightError(str(exc)) from None
+    return runner
 
 
 # ---------------------------------------------------------------- entrypoint
-async def run_preflight(cfg, mode: str) -> None:
-    from .config import REPO_ROOT as root
+async def run_preflight(cfg, mode: str) -> ProxyRunner | None:
     warnings: list[str] = []
     if cfg.kernel.base_url:                       # models.yaml only matters when the proxy is used
-        warnings = check_env_keys(root / "config" / "models.yaml", cfg.kernel)
+        warnings = check_models()
     check_kernel_cli(cfg.kernel)
     if mode == "discord":
         check_discord_token(cfg)
     for warning in warnings:
         print(f"[preflight][warn] {warning}", file=sys.stderr)
-    await ensure_proxy(cfg)
+    return await ensure_proxy(cfg)

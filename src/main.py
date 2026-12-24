@@ -3,6 +3,7 @@
     python -m src.main              # mode from config/config.yaml (default: cli)
     python -m src.main --cli        # chat in this terminal
     python -m src.main --discord    # connect to Discord
+    python -m src.main --admin      # manage keys and limits in the browser (this computer only)
     python -m src.main --cli --kernel mock   # offline smoke test, no keys needed
 
 Startup: preflight (env keys, kernel CLI, proxy — auto-started if configured)
@@ -17,6 +18,7 @@ import logging
 from .bus import EventBus
 from .config import load_config
 from .kernel import build_kernel
+from .limits import UserLimiter
 from .orchestrator.core import Orchestrator
 from .preflight import run_preflight
 from .services.memory import build_memory
@@ -54,6 +56,7 @@ def build_app(cfg):
         )
 
     orchestrator = Orchestrator(kernel, sessions, personas, memory, bus, cfg)
+    orchestrator.limiter = UserLimiter(cfg.user_limits)
     orchestrator.history_registry = history_registry   # adapters register fetchers here
     orchestrator.skill_store = skill_store             # adapters expose /skills approve
 
@@ -74,26 +77,40 @@ def parse_args() -> argparse.Namespace:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--cli", action="store_true", help="chat in the terminal")
     mode.add_argument("--discord", action="store_true", help="run the Discord bot")
+    mode.add_argument("--admin", action="store_true", help="manage keys and limits in the browser")
     parser.add_argument("--kernel", choices=["claude_agent_sdk", "mock", "opencode"],
                         help="override kernel adapter (mock = no keys, no proxy)")
     return parser.parse_args()
 
 
 async def _run(cfg, mode: str) -> None:
-    await run_preflight(cfg, mode)
+    runner = await run_preflight(cfg, mode)
     orchestrator, bus, cfg = build_app(cfg)
-    if mode == "cli":
-        from .gateway.adapters.cli.repl import CliAdapter
-        await CliAdapter(orchestrator, cfg).run()
-    else:
-        from .gateway.adapters.discord.bot import run_discord
-        await run_discord(orchestrator, bus, cfg)
+    watcher = None
+    if runner is not None:                # the bot owns the proxy, so it can apply new keys itself
+        orchestrator.model_ready = runner.ready
+        watcher = asyncio.create_task(runner.watch(lambda: orchestrator.sessions.busy))
+    try:
+        if mode == "cli":
+            from .gateway.adapters.cli.repl import CliAdapter
+            await CliAdapter(orchestrator, cfg).run()
+        else:
+            from .gateway.adapters.discord.bot import run_discord
+            await run_discord(orchestrator, bus, cfg)
+    finally:
+        if watcher is not None:
+            watcher.cancel()
+            await runner.stop()
 
 
 def main() -> None:
     args = parse_args()
     cfg = load_config()
     setup_logging(cfg.log_level)
+    if args.admin:
+        from .admin import run_admin
+        run_admin(cfg)
+        return
     if args.kernel:
         cfg.kernel.adapter = args.kernel
     if args.kernel == "mock":

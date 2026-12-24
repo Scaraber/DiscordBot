@@ -1,4 +1,5 @@
 @echo off
-rem LiteLLM proxy — the model & key rotation plane. Keep this running beside the bot.
+rem LiteLLM proxy with the keys from .env. The bot starts it by itself; use this to see its output.
+rem Needs LITELLM_MASTER_KEY in .env, so that the bot and the proxy use the same one.
 cd /d "%~dp0.."
-litellm --config config\models.yaml --host 127.0.0.1 --port 4000
+python -m src.proxy

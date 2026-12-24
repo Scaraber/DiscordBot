@@ -64,7 +64,9 @@ def test_keys_are_hidden_from_the_runtime(tmp_path, monkeypatch):
     monkeypatch.setenv("DISCORD_TOKEN", "discord-secret")
     monkeypatch.setenv("GOOGLE_API_KEY_1", "google-secret")
     monkeypatch.setenv("LITELLM_MASTER_KEY", "sk-master-secret")
+    monkeypatch.setenv("ANTHROPIC_API_KEY_1", "anthropic-secret")
     env = make_kernel(tmp_path)._build_options("persona", "c").env
+    assert env["ANTHROPIC_API_KEY_1"] == env["ANTHROPIC_API_KEY"] == ""
     assert env["DISCORD_TOKEN"] == env["GOOGLE_API_KEY_1"] == env["LITELLM_MASTER_KEY"] == ""
     assert env["ANTHROPIC_AUTH_TOKEN"] == "sk-master-secret"      # the one it needs
 

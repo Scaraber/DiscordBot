@@ -110,6 +110,10 @@ class SessionManager:
         return evicted
 
     @property
+    def busy(self) -> bool:
+        return any(h.lock.locked() for h in self._handles.values())
+
+    @property
     def active_count(self) -> int:
         return len(self._handles)
 

@@ -24,7 +24,7 @@ class MockKernel:
     async def send(self, session: KernelSession, prompt: str) -> AsyncIterator[KernelEvent]:
         self.sent.append((session.conversation_id, prompt))
         yield KernelEvent("text", text=self.reply_template.format(prompt=prompt))
-        yield KernelEvent("done", data={"cost_usd": 0.0, "num_turns": 1, "is_error": False})
+        yield KernelEvent("done", data={"num_turns": 1, "is_error": False})
 
     async def cancel(self, session: KernelSession) -> None:
         pass

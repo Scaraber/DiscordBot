@@ -8,3 +8,6 @@ __pycache__/
 /bot-env/
 .pytest_cache/
 .ruff_cache/
+
+# created while running (usage ledger, generated proxy config)
+/data/runtime/

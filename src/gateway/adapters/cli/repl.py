@@ -5,7 +5,7 @@ gets the same typed actions back. capabilities=("text",) so polls/images
 degrade to plain text automatically (proof the abstraction works).
 
 Slash commands are parsed from the message stream, same as any channel:
-  /personas   /persona <name>   /health   /quit
+  /personas   /persona <name>   /usage   /health   /quit
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ CONVERSATION_ID = "cli:local"
 BANNER = """\
 ─────────────────────────────────────────────
  v4 agent — terminal channel
- /personas · /persona <name> · /skills · /health · /quit
+ /personas · /persona <name> · /skills · /usage · /health · /quit
 ─────────────────────────────────────────────"""
 
 
@@ -81,6 +81,11 @@ class CliAdapter:
                 print(f"live: {', '.join(store.list_live()) or '(none)'}")
                 print(f"pending: {', '.join(store.list_pending()) or '(none)'}")
                 print("approve with: /skills approve <name>")
+            return True
+        if cmd == "/usage":
+            from ....models import load_models, paid_limits
+            from ....usage import UsageLedger, report
+            print(report(UsageLedger(), paid_limits(load_models())))
             return True
         if cmd == "/health":
             print(

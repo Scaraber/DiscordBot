@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bot admin</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header><h1>Bot admin</h1><button id="lock" type="button" hidden>Lock and close</button></header>
+<p id="message" role="status" aria-live="polite"></p>
+<main id="main" hidden>
+  <section aria-labelledby="keys-title">
+    <h2 id="keys-title">AI keys</h2>
+    <p class="note">Free keys are used first, from top to bottom. Paid keys come last, cheapest first, and only within your spending limits. The bot picks up changes within a few seconds.</p>
+    <p id="order"></p>
+    <ul id="warnings"></ul>
+    <div id="providers"></div>
+    <p class="note" id="key-file"></p>
+  </section>
+  <section aria-labelledby="spending-title">
+    <h2 id="spending-title">Spending limits</h2>
+    <p id="spent"></p>
+    <form id="spending" class="fields">
+      <label>Per day, in $ <input name="daily" type="number" min="0" max="1000" step="0.01" required></label>
+      <label>Per month, in $ <input name="monthly" type="number" min="0" max="10000" step="0.01" required></label>
+      <button>Save</button>
+    </form>
+    <p class="note">Set either one to 0 to never spend money. Answers already being written when a limit is reached are finished. A key listed as free costs money if billing is turned on in that account, and these limits can't see that.</p>
+  </section>
+  <section aria-labelledby="people-title">
+    <h2 id="people-title">Limits per person</h2>
+    <form id="people" class="fields">
+      <label class="switch"><input name="enabled" type="checkbox"> Limits on</label>
+      <label>Messages <input name="messages" type="number" min="1" step="1" required></label>
+      <label>every (hours) <input name="window_hours" type="number" min="1" max="168" step="any" required></label>
+      <label>Messages per week <input name="weekly_messages" type="number" min="1" step="1" required></label>
+      <button>Save</button>
+    </form>
+    <p class="note">A heavy message, such as one in a long chat or with a web search, counts as up to 10.</p>
+    <div id="people-list"></div>
+  </section>
+  <section aria-labelledby="usage-title">
+    <h2 id="usage-title">Usage and cost</h2>
+    <div id="usage"></div>
+  </section>
+</main>
+</body>
+</html>

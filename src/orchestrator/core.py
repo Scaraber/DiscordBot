@@ -13,6 +13,7 @@ import time
 from ..bus import EventBus, Topics
 from ..gateway.envelope import MessageEnvelope
 from ..kernel.port import KernelPort
+from ..limits import UserLimiter, blocked_message
 from ..secrets import redact
 from ..services.memory.provider import MemoryProvider
 from ..services.personas.store import PersonaStore
@@ -40,6 +41,8 @@ class Orchestrator:
         self.memory = memory
         self.bus = bus
         self.cfg = cfg
+        self.limiter: UserLimiter | None = None      # per-person allowance; set by main.build_app
+        self.model_ready: asyncio.Event | None = None    # cleared while the proxy restarts
 
     async def handle(self, env: MessageEnvelope) -> list[Action]:
         """Run one turn. Returns typed actions for the adapter to render."""
@@ -48,6 +51,13 @@ class Orchestrator:
         if not self.sessions.rate_limiter.allow(env.user_id):
             log.info("turn blocked | rate limit hit for user %s", env.user_id)
             return [SayAction("You're sending messages a bit fast — give me a minute.")]
+
+        limiter = self.limiter if env.channel != "cli" else None    # the terminal is the owner's
+        if limiter and (used_up := limiter.start(env.user_id, env.user_display)):
+            log.info("turn blocked | %s allowance used up for user %s", used_up.kind, env.user_id)
+            return [SayAction(blocked_message(used_up))]
+        if self.model_ready is not None:
+            await self.model_ready.wait()
 
         handle = self.sessions.handle_for(env.conversation_id)
         async with handle.lock:                      # serialize turns per conversation
@@ -96,6 +106,8 @@ class Orchestrator:
             finally:
                 heartbeat.cancel()
 
+            if limiter:
+                limiter.finish(env.user_id, result_data.get("usage"), failed=bool(error and not chunks))
             if error and not chunks:
                 log.error("turn failed (%s): %s", env.conversation_id, error)
                 from ..errors import humanize
@@ -109,9 +121,9 @@ class Orchestrator:
                 Topics.TURN_COMPLETED,
                 {"envelope": env, "reply": reply_text, "result": result_data},
             )
-            log.info("turn done    | %.1fs | api_turns=%s cost=%s | reply_chars=%d actions=%s",
+            log.info("turn done    | %.1fs | api_turns=%s | reply_chars=%d actions=%s",
                      time.monotonic() - started, result_data.get("num_turns"),
-                     result_data.get("cost_usd"), len(reply_text),
+                     len(reply_text),
                      [type(a).__name__ for a in actions])
             return actions
 

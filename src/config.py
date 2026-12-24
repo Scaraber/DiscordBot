@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import yaml
-from dotenv import load_dotenv
+from dotenv import dotenv_values
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = REPO_ROOT / "config" / "config.yaml"
@@ -49,6 +49,14 @@ class RateLimitConfig:
 
 
 @dataclass
+class UserLimitsConfig:
+    enabled: bool = True
+    messages: int = 30            # per window; a heavy message counts as up to 10
+    window_hours: float = 5
+    weekly_messages: int = 200
+
+
+@dataclass
 class ReplyConfig:
     max_chars: int = 500
     hard_factor: float = 1.2
@@ -65,6 +73,7 @@ class Config:
     discord: DiscordConfig = field(default_factory=DiscordConfig)
     kernel: KernelConfig = field(default_factory=KernelConfig)
     rate_limit: RateLimitConfig = field(default_factory=RateLimitConfig)
+    user_limits: UserLimitsConfig = field(default_factory=UserLimitsConfig)
     reply: ReplyConfig = field(default_factory=ReplyConfig)
     run: RunConfig = field(default_factory=RunConfig)
     default_persona: str = "basic"
@@ -93,8 +102,30 @@ def _read_yaml_clean(cfg_path: Path) -> dict:
     return yaml.safe_load(text) or {}
 
 
+def env_file() -> Path:
+    """The file keys are read from: the private one if it exists."""
+    return PRIVATE_ENV_FILE if PRIVATE_ENV_FILE.exists() else REPO_ROOT / ".env"
+
+
+_from_env_file: set[str] = set()
+
+
+def load_env() -> None:
+    """Load the key file into the environment. Can be called again after the file
+    changed: names that were removed from it are dropped. Variables set outside the
+    file keep their value."""
+    values = {k: v or "" for k, v in dotenv_values(env_file()).items()}
+    for name in _from_env_file - values.keys():
+        os.environ.pop(name, None)
+    for name, value in values.items():
+        if name in _from_env_file or name not in os.environ:
+            os.environ[name] = value
+            _from_env_file.add(name)
+    _from_env_file.intersection_update(values)
+
+
 def load_config(path: Path | None = None) -> Config:
-    load_dotenv(PRIVATE_ENV_FILE if PRIVATE_ENV_FILE.exists() else REPO_ROOT / ".env")
+    load_env()
     cfg = Config()
     cfg_path = path or CONFIG_PATH
     if cfg_path.exists():
@@ -102,6 +133,7 @@ def load_config(path: Path | None = None) -> Config:
         _apply(cfg.discord, raw.get("discord"))
         _apply(cfg.kernel, raw.get("kernel"))
         _apply(cfg.rate_limit, raw.get("rate_limit"))
+        _apply(cfg.user_limits, raw.get("user_limits"))
         _apply(cfg.reply, raw.get("reply"))
         _apply(cfg.run, raw.get("run"))
         for key in ("default_persona", "memory_provider", "log_level"):
