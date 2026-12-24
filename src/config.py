@@ -33,7 +33,7 @@ class KernelConfig:
     auth_token_env: str = "LITELLM_MASTER_KEY"
     cli_path: str = ""
     max_turns: int = 12
-    permission_mode: str = "bypassPermissions"
+    permission_mode: str = "dontAsk"
     allowed_tools: list[str] = field(default_factory=list)
     disallowed_tools: list[str] = field(
         default_factory=lambda: ["WebFetch", "WebSearch", "Bash", "Write", "Edit", "NotebookEdit", "KillShell"]

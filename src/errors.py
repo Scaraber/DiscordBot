@@ -3,7 +3,7 @@ from __future__ import annotations
 
 HINTS: list[tuple[tuple[str, ...], str]] = [
     (("cli not found", "clinotfounderror", "claude code not found"),
-     "The kernel runtime is missing. Install it once with:  npm install -g @anthropic-ai/claude-code  "
+     "The kernel runtime is missing. Reinstall it with:  pip install --force-reinstall claude-agent-sdk  "
      "(or set kernel.cli_path in config/config.yaml)."),
     (("401", "authentication", "invalid_api_key", "invalid x-api-key", "unauthorized"),
      "A key was rejected (expired or invalid). If this mentions the proxy, check LITELLM_MASTER_KEY in .env; "

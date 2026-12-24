@@ -119,7 +119,3 @@ class CliAdapter:
                     self._remember("bot", "bot", action.text, is_bot=True)
         print("bye.")
         await self.orchestrator.sessions.shutdown()
-
-
-def run_cli(orchestrator: Orchestrator, cfg) -> None:
-    asyncio.run(CliAdapter(orchestrator, cfg).run())

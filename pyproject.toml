@@ -1,0 +1,39 @@
+[project]
+name = "discord-ai-bot"
+version = "4.1.0"
+description = "Personality-driven AI chat bot for Discord and the terminal"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "aiohttp>=3.14",
+    "claude-agent-sdk>=0.2.205",   # bundles the Claude Code runtime on common platforms
+    "ddgs>=9.16",                  # keyless web-search fallback (Tavily used if key set)
+    "discord.py>=2.7.1",
+    "litellm[proxy]>=1.115",
+    "python-dotenv>=1.2",
+    "PyYAML>=6.0.5",
+]
+# later phase, when services/memory/mem0_backend.py lands: mem0ai, chromadb
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2",
+    "pytest-asyncio>=1.5",
+    "ruff>=0.17",
+]
+
+[tool.uv]
+package = false                    # an app run with `python -m src.main`, not a library
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "ASYNC"]
+ignore = ["E501"]

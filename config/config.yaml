@@ -20,10 +20,11 @@ kernel:
   auth_token_env: LITELLM_MASTER_KEY
   cli_path: ""               # optional absolute path to the claude CLI binary
   max_turns: 12
-  permission_mode: bypassPermissions
-  allowed_tools: []          # only the bot's own tools (web_search, skills, personas, history)
+  permission_mode: dontAsk   # anything not explicitly allowed is denied, never prompted
+  allowed_tools: []          # extra built-in tools; the bot's own tools and skills are always on
   # WebFetch/WebSearch are OFF: WebSearch is Anthropic-server-side (dead behind the proxy);
-  # WebFetch chases blocked pages (~90s + $0.70 per weather query). Re-add "WebFetch" to allow it.
+  # WebFetch chases blocked pages (~90s + $0.70 per weather query). To allow it, move "WebFetch" from
+  # disallowed_tools to allowed_tools.
   disallowed_tools: [WebFetch, WebSearch, Bash, Write, Edit, NotebookEdit, KillShell]
   idle_session_minutes: 60
 

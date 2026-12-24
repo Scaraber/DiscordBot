@@ -3,8 +3,7 @@
 ## One-time setup
 
 ```
-pip install -r requirements.txt
-npm install -g @anthropic-ai/claude-code     # kernel CLI runtime (or set kernel.cli_path)
+uv sync                      # or, in a venv: pip install -r requirements.txt
 ```
 
 `.env` (repo root):

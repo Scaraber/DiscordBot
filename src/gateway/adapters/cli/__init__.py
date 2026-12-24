@@ -1,3 +1,3 @@
-from .repl import run_cli
+from .repl import CliAdapter
 
-__all__ = ["run_cli"]
+__all__ = ["CliAdapter"]

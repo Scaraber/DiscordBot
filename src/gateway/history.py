@@ -7,7 +7,7 @@ conversation_id — the gateway stays the only layer that touches platform APIs.
 from __future__ import annotations
 
 import logging
-from typing import Awaitable, Callable
+from collections.abc import Awaitable, Callable
 
 from .envelope import ContextMessage
 

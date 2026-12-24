@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import atexit
+import importlib.util
 import logging
 import os
 import re
@@ -38,7 +39,7 @@ def check_env_keys(models_yaml: Path, kernel_cfg) -> list[str]:
     if not models_yaml.exists():
         raise PreflightError(f"missing {models_yaml} — the proxy has no model config")
     text = models_yaml.read_text(encoding="utf-8")
-    active = "\n".join(l for l in text.splitlines() if not l.lstrip().startswith("#"))
+    active = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
     missing = [name for name in sorted(set(_ENV_REF.findall(active))) if not os.getenv(name)]
     if kernel_cfg.base_url and os.getenv(kernel_cfg.auth_token_env) is None:
         missing.append(kernel_cfg.auth_token_env)
@@ -57,24 +58,21 @@ def check_kernel_cli(kernel_cfg) -> None:
         return
     if kernel_cfg.cli_path and Path(kernel_cfg.cli_path).exists():
         return
-    if shutil.which("claude"):
-        return
-    try:  # newer wheels bundle the CLI — let the SDK look for it
-        from claude_agent_sdk._internal.transport.subprocess_cli import SubprocessCLITransport  # noqa: F401
-    except Exception:  # noqa: BLE001
-        pass
-    candidates = [
-        Path.home() / ".npm-global/bin/claude",
-        Path.home() / "AppData/Roaming/npm/claude.cmd",
-        Path("/usr/local/bin/claude"),
-    ]
-    if any(p.exists() for p in candidates):
+    if _bundled_cli().exists() or shutil.which("claude"):
         return
     raise PreflightError(
-        "the kernel runtime ('claude' CLI) was not found.\n"
-        "  Fix: npm install -g @anthropic-ai/claude-code\n"
-        "  (or set kernel.cli_path in config/config.yaml, or use kernel.adapter: mock to test without it)"
+        "the kernel runtime (Claude Code) was not found. It normally ships inside the claude-agent-sdk package.\n"
+        "  Fix: uv sync --reinstall-package claude-agent-sdk\n"
+        "  (or: pip install --force-reinstall claude-agent-sdk; or set kernel.cli_path in config/config.yaml;\n"
+        "  or use kernel.adapter: mock to test without it)"
     )
+
+
+def _bundled_cli() -> Path:
+    """Where the SDK wheel keeps its own runtime (found without importing the SDK)."""
+    spec = importlib.util.find_spec("claude_agent_sdk")
+    package = Path(spec.origin).parent if spec and spec.origin else Path()
+    return package / "_bundled" / ("claude.exe" if os.name == "nt" else "claude")
 
 
 def check_discord_token(cfg) -> None:
@@ -83,11 +81,11 @@ def check_discord_token(cfg) -> None:
 
 
 # ------------------------------------------------------------ proxy handling
-async def proxy_alive(base_url: str, timeout: float = 2.0) -> bool:
+async def proxy_alive(base_url: str) -> bool:
     url = base_url.rstrip("/") + "/health/liveliness"
     try:
         async with aiohttp.ClientSession() as http:
-            async with http.get(url, timeout=aiohttp.ClientTimeout(total=timeout)) as resp:
+            async with http.get(url, timeout=aiohttp.ClientTimeout(total=2)) as resp:
                 return resp.status < 500
     except Exception:  # noqa: BLE001
         return False
@@ -106,15 +104,17 @@ async def ensure_proxy(cfg) -> None:
             "  Fix: start it with scripts/run_proxy.bat (or .sh), or set run.auto_start_proxy: true"
         )
 
-    litellm_bin = shutil.which("litellm")
+    # look next to this interpreter first, so an unactivated venv works too
+    search_path = os.pathsep.join([str(Path(sys.executable).parent), os.environ.get("PATH", "")])
+    litellm_bin = shutil.which("litellm", path=search_path)
     if not litellm_bin:
         raise PreflightError(
             "auto_start_proxy is on, but the 'litellm' command is missing.\n"
-            "  Fix: pip install -r requirements.txt   (installs litellm[proxy])"
+            "  Fix: uv sync   (or: pip install -r requirements.txt)"
         )
     port = str(urlparse(base_url).port or 4000)
     log.info("starting LiteLLM proxy on port %s ...", port)
-    proc = subprocess.Popen(
+    proc = subprocess.Popen(  # noqa: ASYNC220 — startup only, must outlive this coroutine
         [litellm_bin, "--config", str(REPO_ROOT / "config" / "models.yaml"), "--port", port],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.STDOUT,
@@ -138,7 +138,9 @@ async def ensure_proxy(cfg) -> None:
 # ---------------------------------------------------------------- entrypoint
 async def run_preflight(cfg, mode: str) -> None:
     from .config import REPO_ROOT as root
-    warnings = check_env_keys(root / "config" / "models.yaml", cfg.kernel)
+    warnings: list[str] = []
+    if cfg.kernel.base_url:                       # models.yaml only matters when the proxy is used
+        warnings = check_env_keys(root / "config" / "models.yaml", cfg.kernel)
     check_kernel_cli(cfg.kernel)
     if mode == "discord":
         check_discord_token(cfg)

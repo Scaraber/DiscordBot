@@ -50,7 +50,7 @@ async def test_cli_commands(tmp_path, capsys):
 
 
 def test_humanize_known_failures():
-    assert "npm install" in humanize("CLINotFoundError: Claude Code not found")
+    assert "claude-agent-sdk" in humanize("CLINotFoundError: Claude Code not found")
     assert "rejected" in humanize("AuthenticationError: 401 invalid_api_key")
     assert "rate-limited" in humanize("RateLimitError: 429 quota exceeded")
     assert "proxy" in humanize("ClientConnectorError: connection refused localhost:4000")
@@ -81,3 +81,12 @@ def test_preflight_env_scan(tmp_path, monkeypatch):
     warnings = check_env_keys(models, kcfg)      # provider key missing = warning
     assert any("SOME_MISSING_KEY" in w for w in warnings)
     assert not any("IGNORED_KEY" in w for w in warnings)
+
+
+async def test_mock_mode_needs_no_keys(monkeypatch):
+    from src.preflight import run_preflight
+
+    monkeypatch.delenv("LITELLM_MASTER_KEY", raising=False)
+    cfg = Config()
+    cfg.kernel.adapter, cfg.kernel.base_url = "mock", ""
+    await run_preflight(cfg, "cli")

@@ -11,10 +11,19 @@ per channel. Full design: [ARCHITECTURE.md](ARCHITECTURE.md) · diagram:
 
 ## Quick start
 
+Needs Python 3.12 or newer. With [uv](https://docs.astral.sh/uv/) (recommended):
+
+```
+uv sync                      # creates .venv with the exact tested versions
+```
+
+or with plain pip, inside a virtual environment:
+
 ```
 pip install -r requirements.txt
-npm install -g @anthropic-ai/claude-code     # kernel runtime (bundled in some wheels)
 ```
+
+The Claude Code runtime ships inside `claude-agent-sdk`, so no npm install is needed.
 
 `.env` in the repo root:
 
@@ -27,11 +36,15 @@ GOOGLE_API_KEY_1=...              # one env var per key; see config/models.yaml
 Run (proxy auto-starts):
 
 ```
-.\run --cli                  # chat in the terminal
+.\run --cli                  # chat in the terminal (activate the venv first,
+                             # or: uv run python -m src.main --cli)
 .\run --discord              # Discord bot
 .\run --cli --kernel mock    # offline smoke test, needs nothing
 make test                     # test suite
 ```
+
+Update libraries: `uv lock --upgrade`, then
+`uv export --no-dev --no-hashes --no-annotate --no-header -o requirements.txt`.
 
 Config: `config/config.yaml` (behavior) · `config/models.yaml` (models & key rotation)
 Data: `data/personas/` · `data/skills/` — plain files, git-friendly.
