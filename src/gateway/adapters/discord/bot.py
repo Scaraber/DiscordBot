@@ -1,23 +1,27 @@
 """Discord adapter (§2): platform events -> envelope -> orchestrator -> render.
 
 Triggers (each toggleable in config.yaml): @mention, reply to the bot, DM.
-Slash commands: /persona, /health.
+Slash commands: /persona, /skills, /health.
 Required intents in the developer portal: message content, server members.
 """
 from __future__ import annotations
 
 import logging
+from typing import Literal
 
 import discord
 from discord import app_commands
 
-from ...envelope import MessageEnvelope
 from ....bus import EventBus, Topics
 from ....orchestrator.core import Orchestrator
 from . import context as ctx
 from .renderer import render
 
 log = logging.getLogger(__name__)
+
+
+def _is_admin(interaction: discord.Interaction) -> bool:
+    return interaction.guild is not None and interaction.permissions.administrator
 
 
 class DiscordAdapter(discord.Client):
@@ -57,7 +61,7 @@ class DiscordAdapter(discord.Client):
             actions = await self.orchestrator.handle(envelope)
         if actions:
             log.info("discord out  | rendering %d action(s)", len(actions))
-            await render(actions, message, word_filter=self.cfg.word_filter)
+            await render(actions, message)
         else:
             log.info("discord out  | nothing to send")
 
@@ -98,18 +102,33 @@ class DiscordAdapter(discord.Client):
             sessions.set_persona(conversation, name)
             await interaction.response.send_message(f"Persona switched to **{name}** (hot-swap on next reply).")
 
+        @persona.autocomplete("name")
+        async def persona_names(_: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
+            matches = [n for n in personas.list_names() if current.lower() in n.lower()]
+            return [app_commands.Choice(name=n, value=n) for n in matches[:25]]   # Discord's maximum
+
         @self.tree.command(name="skills", description="List / approve / reject bot skills")
-        @app_commands.describe(action="list | approve | reject", name="skill name (for approve/reject)")
-        async def skills(interaction: discord.Interaction, action: str = "list", name: str = "") -> None:
+        @app_commands.describe(action="what to do", name="skill name (for approve/reject)")
+        async def skills(
+            interaction: discord.Interaction,
+            action: Literal["list", "approve", "reject"] = "list",
+            name: str = "",
+        ) -> None:
             store = getattr(self.orchestrator, "skill_store", None)
             if store is None:
                 await interaction.response.send_message("Skills aren't enabled.", ephemeral=True)
                 return
+            if action != "list" and not _is_admin(interaction):
+                await interaction.response.send_message(
+                    "Only server admins can approve or reject skills (run this in the server, not in a DM).",
+                    ephemeral=True)
+                return
             if action == "approve" and name:
+                await interaction.response.defer()      # closing sessions can outlast the 3s reply window
                 ok = store.approve(name)
                 if ok:
                     await self.orchestrator.sessions.close_all()   # new sessions pick it up
-                await interaction.response.send_message(
+                await interaction.followup.send(
                     f"Approved **{name}** — live now." if ok else f"No pending skill '{name}'.")
                 return
             if action == "reject" and name:
@@ -136,11 +155,12 @@ class DiscordAdapter(discord.Client):
         await super().close()
 
 
-def run_discord(orchestrator: Orchestrator, bus: EventBus, cfg) -> None:
+async def run_discord(orchestrator: Orchestrator, bus: EventBus, cfg) -> None:
     if not cfg.discord.token:
         raise SystemExit("DISCORD_TOKEN missing — set it in .env")
     try:
-        DiscordAdapter(orchestrator, bus, cfg).run(cfg.discord.token, log_handler=None)
+        async with DiscordAdapter(orchestrator, bus, cfg) as client:
+            await client.start(cfg.discord.token)
     except discord.PrivilegedIntentsRequired:
         raise SystemExit(
             "\n[discord] The bot needs two privileged intents that aren't enabled yet.\n"

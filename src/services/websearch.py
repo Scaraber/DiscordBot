@@ -45,7 +45,8 @@ async def _tavily(query: str, key: str, max_results: int) -> str:
     async with aiohttp.ClientSession() as http:
         async with http.post(
             TAVILY_URL,
-            json={"api_key": key, "query": query, "max_results": max_results, "include_answer": True},
+            headers={"Authorization": f"Bearer {key}"},
+            json={"query": query, "max_results": max_results, "include_answer": True},
             timeout=aiohttp.ClientTimeout(total=20),
         ) as resp:
             if resp.status != 200:

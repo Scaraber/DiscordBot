@@ -1,32 +1,76 @@
 """Kernel adapter: Claude Agent SDK (the Claude Code engine as a library).
 
-Verified against claude-agent-sdk 0.2.x:
+Verified against claude-agent-sdk 0.2.205:
   - ClaudeSDKClient(options).connect() / .query(prompt) / .receive_response()
   - ClaudeAgentOptions(system_prompt=, model=, env=, allowed_tools=, ...)
   - env dict points each session at the LiteLLM proxy (ANTHROPIC_BASE_URL).
   - Service tools plug in per-session via a tools_factory -> in-process MCP
     server "bot" (create_sdk_mcp_server), so tools know their conversation.
 
-Requires the Claude Code CLI runtime (bundled in recent wheels, else:
-  npm install -g @anthropic-ai/claude-code  or kernel.cli_path in config.yaml)
+Chat messages are untrusted input, so the kernel gets as little of the host as
+possible: built-in tools are an allowlist (new ones added by a runtime update
+stay off), Read only works inside the live skills folder, and "@path" in a chat
+message is never expanded into file contents.
+
+The Claude Code runtime is bundled in the SDK wheel on common platforms; set
+kernel.cli_path in config.yaml to use another one.
 """
 from __future__ import annotations
 
+import json
 import logging
 import os
-from typing import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable
+from pathlib import Path
 
+from ..secrets import secret_env_names
 from .port import KernelEvent, KernelSession
 
 log = logging.getLogger(__name__)
 
 ToolsFactory = Callable[[str], list]
 
+# Built-ins needed for SKILL.md support; everything else comes from our own tools.
+SKILL_TOOLS = ("Skill", "Read")
+
+RUNTIME_ENV = {
+    # Our tools must be in the prompt: deferred loading ("tool search") relies on
+    # an Anthropic-only API feature that other providers behind LiteLLM lack.
+    "ENABLE_TOOL_SEARCH": "false",
+    "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS": "1",
+    "CLAUDE_CODE_DISABLE_FILE_MENTIONS": "1",       # "@/path" in chat must not read files
+    "CLAUDE_CODE_DISABLE_BUNDLED_SKILLS": "1",      # coding skills; only ours are wanted
+    "CLAUDE_CODE_DISABLE_TERMINAL_TITLE": "1",      # saves one model call per session
+    "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
+    "CLAUDE_CODE_MAX_RETRIES": "2",                 # the proxy already retries; answer within seconds
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+}
+
+
+def read_guard(allowed_dir: Path):
+    """PreToolUse hook: Read may only open files inside allowed_dir."""
+    root = allowed_dir.resolve()
+
+    async def guard(hook_input: dict, tool_use_id: str | None, context) -> dict:
+        raw = str((hook_input.get("tool_input") or {}).get("file_path", ""))
+        ok = bool(raw) and (root / raw).resolve().is_relative_to(root)
+        if not ok:
+            log.warning("blocked Read outside the skills folder: %r", raw[:200])
+        return {
+            "hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": "allow" if ok else "deny",
+                "permissionDecisionReason": "Only files of installed skills can be read.",
+            }
+        }
+
+    return guard
+
 
 class ClaudeAgentSdkKernel:
     def __init__(self, cfg) -> None:
         self._cfg = cfg.kernel
-        self._plugin_dir = str(cfg.skills_dir)   # data/skillpack — native SKILL.md home
+        self._plugin_dir = Path(cfg.skills_dir)  # data/skillpack — native SKILL.md home
         self._tools_factory: ToolsFactory | None = None
         self._clients: dict[str, object] = {}
 
@@ -37,9 +81,11 @@ class ClaudeAgentSdkKernel:
         self._tools_factory = factory
 
     def _build_options(self, system_prompt: str, conversation_id: str):
-        from claude_agent_sdk import ClaudeAgentOptions, create_sdk_mcp_server
+        from claude_agent_sdk import ClaudeAgentOptions, HookMatcher, create_sdk_mcp_server
 
-        env: dict[str, str] = {}
+        # The subprocess inherits our environment: blank the keys it has no use for.
+        env = {name: "" for name in secret_env_names() if not name.startswith("ANTHROPIC_")}
+        env.update(RUNTIME_ENV)
         if self._cfg.base_url:
             env["ANTHROPIC_BASE_URL"] = self._cfg.base_url
             token = os.getenv(self._cfg.auth_token_env, "")
@@ -61,12 +107,17 @@ class ClaudeAgentSdkKernel:
             env=env,
             max_turns=self._cfg.max_turns,
             permission_mode=self._cfg.permission_mode,
+            tools=[*SKILL_TOOLS, *self._cfg.allowed_tools],
             allowed_tools=allowed,
             disallowed_tools=list(self._cfg.disallowed_tools),
             mcp_servers=mcp_servers,
+            strict_mcp_config=True,      # only our in-process server
+            hooks={"PreToolUse": [HookMatcher(
+                matcher="Read", hooks=[read_guard(self._plugin_dir / "skills")])]},
             cli_path=self._cfg.cli_path or None,
+            settings=json.dumps({"disableSkillShellExecution": True}),   # no !`cmd` in SKILL.md
             setting_sources=[],          # ignore host machine's ~/.claude settings
-            plugins=[{"type": "local", "path": self._plugin_dir}],
+            plugins=[{"type": "local", "path": str(self._plugin_dir)}],
             skills="all",                # kernel discovers data/skillpack/skills/*/SKILL.md
         )
 
@@ -90,10 +141,16 @@ class ClaudeAgentSdkKernel:
         )
 
         client = session.handle
+        api_error = ""
         try:
             await client.query(prompt)
             async for message in client.receive_response():
                 if isinstance(message, AssistantMessage):
+                    if message.error:    # API failure rendered as text — report, don't chat it
+                        api_error = " ".join(
+                            [message.error, *(b.text for b in message.content if isinstance(b, TextBlock))]
+                        )
+                        continue
                     for block in message.content:
                         if isinstance(block, TextBlock):
                             yield KernelEvent("text", text=block.text)
@@ -102,13 +159,16 @@ class ClaudeAgentSdkKernel:
                         elif isinstance(block, ThinkingBlock):
                             yield KernelEvent("thinking")
                 elif isinstance(message, ResultMessage):
+                    if message.is_error and api_error:
+                        yield KernelEvent("error", text=api_error)
+                        return
                     yield KernelEvent(
                         "done",
                         data={
-                            "cost_usd": getattr(message, "total_cost_usd", None),
-                            "usage": getattr(message, "usage", None),
-                            "num_turns": getattr(message, "num_turns", None),
-                            "is_error": getattr(message, "is_error", False),
+                            "cost_usd": message.total_cost_usd,
+                            "usage": message.usage,
+                            "num_turns": message.num_turns,
+                            "is_error": message.is_error,
                         },
                     )
                     return

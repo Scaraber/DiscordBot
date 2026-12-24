@@ -18,7 +18,7 @@ from .bus import EventBus
 from .config import load_config
 from .kernel import build_kernel
 from .orchestrator.core import Orchestrator
-from .preflight import PreflightError, run_preflight
+from .preflight import run_preflight
 from .services.memory import build_memory
 from .services.personas import PersonaStore
 from .sessions import SessionManager
@@ -79,11 +79,15 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-async def _run_cli(cfg) -> None:
-    await run_preflight(cfg, "cli")
-    orchestrator, _, _ = build_app(cfg)
-    from .gateway.adapters.cli.repl import CliAdapter
-    await CliAdapter(orchestrator, cfg).run()
+async def _run(cfg, mode: str) -> None:
+    await run_preflight(cfg, mode)
+    orchestrator, bus, cfg = build_app(cfg)
+    if mode == "cli":
+        from .gateway.adapters.cli.repl import CliAdapter
+        await CliAdapter(orchestrator, cfg).run()
+    else:
+        from .gateway.adapters.discord.bot import run_discord
+        await run_discord(orchestrator, bus, cfg)
 
 
 def main() -> None:
@@ -97,15 +101,7 @@ def main() -> None:
     mode = "discord" if args.discord else "cli" if args.cli else cfg.run.mode
 
     try:
-        if mode == "cli":
-            asyncio.run(_run_cli(cfg))
-        else:
-            asyncio.run(run_preflight(cfg, "discord"))
-            orchestrator, bus, cfg = build_app(cfg)
-            from .gateway.adapters.discord.bot import run_discord
-            run_discord(orchestrator, bus, cfg)
-    except PreflightError:
-        raise
+        asyncio.run(_run(cfg, mode))
     except KeyboardInterrupt:
         print("\nstopped.")
 

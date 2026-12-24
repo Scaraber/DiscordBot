@@ -3,8 +3,7 @@
 ## One-time setup
 
 ```
-pip install -r requirements.txt
-npm install -g @anthropic-ai/claude-code     # kernel CLI runtime (or set kernel.cli_path)
+uv sync                      # or, in a venv: pip install -r requirements.txt
 ```
 
 `.env` (repo root):
@@ -41,7 +40,7 @@ event bus; the kernel is a stdio subprocess. Network surface:
 |---|---|---|
 | — | Discord websocket (outbound) | the Discord adapter |
 | — | stdin/stdout | the CLI adapter |
-| localhost:4000 | LiteLLM proxy (its own admin API: /health, /model/info...) | the bot (model calls); you (debugging) |
+| 127.0.0.1:4000 | LiteLLM proxy (its own admin API: /health, /model/info...) | the bot (model calls); you (debugging) |
 | localhost:8080 | dashboard (planned) | you |
 
 ## Layout

@@ -10,7 +10,7 @@ calls (github.com/anomalyco/opencode) — mirror its endpoints, don't invent.
 """
 from __future__ import annotations
 
-from typing import AsyncIterator
+from collections.abc import AsyncIterator
 
 from .port import KernelEvent, KernelSession
 

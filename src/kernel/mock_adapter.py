@@ -1,7 +1,7 @@
 """Deterministic kernel for tests and offline development (no CLI, no network)."""
 from __future__ import annotations
 
-from typing import AsyncIterator
+from collections.abc import AsyncIterator
 
 from .port import KernelEvent, KernelSession
 

@@ -13,19 +13,19 @@ help:
 	@echo "  make install  - install python deps"
 
 cli:
-	python -m src.main --cli
+	uv run python -m src.main --cli
 
 discord:
-	python -m src.main --discord
+	uv run python -m src.main --discord
 
 mock:
-	python -m src.main --cli --kernel mock
+	uv run python -m src.main --cli --kernel mock
 
 test:
-	python -m pytest -q
+	uv run python -m pytest -q
 
 proxy:
-	litellm --config config/models.yaml --port 4000
+	uv run litellm --config config/models.yaml --host 127.0.0.1 --port 4000
 
 install:
-	pip install -r requirements.txt
+	uv sync
