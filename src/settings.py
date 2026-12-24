@@ -21,7 +21,6 @@ SETTINGS_PATH = RUNTIME_DIR / "settings.json"
 class Settings:
     paid_daily_limit_usd: float | None = None       # None = use the default from the config file
     paid_monthly_limit_usd: float | None = None
-    off_keys: list[str] = field(default_factory=list)   # names of keys that are switched off
     user_limits: dict = field(default_factory=dict)     # any of config.UserLimitsConfig's fields
 
     @classmethod

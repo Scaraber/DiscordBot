@@ -16,11 +16,12 @@ from pathlib import Path
 import yaml
 
 from .config import REPO_ROOT, _read_yaml_clean
+from .keystore import KeyStore
 from .settings import Settings
 
 MODELS_PATH = REPO_ROOT / "config" / "models.yaml"
 MODEL_NAME = "chat-default"
-KNOWN_FIELDS = {"key", "link", "free", "models", "params"}
+KNOWN_FIELDS = {"key", "link", "free", "models", "params", "max_prompt_tokens"}
 
 
 class ModelsConfigError(ValueError):
@@ -35,6 +36,7 @@ class Deployment:
     free: bool
     order: int
     params: dict = field(default_factory=dict)
+    max_prompt_tokens: int = 0    # 0 = no limit worth checking
 
     @property
     def id(self) -> str:
@@ -47,7 +49,8 @@ class Deployment:
         return {
             "model_name": MODEL_NAME,
             "litellm_params": params,
-            "model_info": {"id": self.id, "bot_free": self.free},
+            "model_info": {"id": self.id, "bot_free": self.free,
+                           "bot_max_prompt": self.max_prompt_tokens},
         }
 
 
@@ -95,7 +98,9 @@ def load_models(path: Path | None = None, settings: Settings | None = None) -> d
     for name in ("paid_daily_limit_usd", "paid_monthly_limit_usd"):
         if getattr(settings, name) is not None:
             raw[name] = getattr(settings, name)
-    raw["off_keys"] = list(settings.off_keys)
+    store = KeyStore()
+    if store.exists and store.active().mode == "free_only":
+        raw["paid_daily_limit_usd"] = 0
     return raw
 
 
@@ -144,7 +149,6 @@ def _price(model: str, params: Mapping, prices: Mapping) -> float | None:
 
 def build_plan(raw: dict, env: Mapping[str, str], prices: Mapping | None = None) -> Plan:
     limits = paid_limits(raw)
-    off = set(raw.get("off_keys") or [])
     warnings: list[str] = []
     unused: list[str] = []
     free: list[tuple] = []
@@ -159,11 +163,8 @@ def build_plan(raw: dict, env: Mapping[str, str], prices: Mapping | None = None)
         if not keys:
             unused.append(prefix)
             continue
-        keys = [key for key in keys if key not in off]
-        if not keys:
-            continue
         for model in entry["models"]:
-            row = (provider, model, keys, params)
+            row = (provider, model, keys, params, int(entry.get("max_prompt_tokens") or 0))
             if is_free:
                 free.append(row)
                 continue
@@ -178,12 +179,12 @@ def build_plan(raw: dict, env: Mapping[str, str], prices: Mapping | None = None)
 
     ranked = free + [row for _, row in sorted(paid, key=lambda item: item[0])]
     deployments = [
-        Deployment(provider, model, key, position < len(free), position + 1, params)
-        for position, (provider, model, keys, params) in enumerate(ranked) for key in keys
+        Deployment(provider, model, key, position < len(free), position + 1, params, largest)
+        for position, (provider, model, keys, params, largest) in enumerate(ranked) for key in keys
     ]
     if paid and not limits.allow_paid:
         names = ", ".join(dict.fromkeys(row[0] for _, row in paid))
-        warnings.append(f"paid keys found ({names}) but not used: the spending limit is 0 (change it on the admin page or in config/models.yaml)")
+        warnings.append(f"paid keys found ({names}) but not used: the spending limit is 0 or the key list is free-only")
     return Plan(deployments, limits, warnings, unused, raw)
 
 

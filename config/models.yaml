@@ -1,9 +1,8 @@
 # Which AI providers the bot may use, and in what order.
 #
-# To add a key: use the admin page (run --admin), or put it in .env under the
-# name in `key`. That is all. More than
-# one key for a provider: number them (GROQ_API_KEY_1, GROQ_API_KEY_2, ...).
-# Entries without a key in .env are skipped.
+# To add a key: use the admin page (run --admin). Or put it in .env under the name
+# in `key`, numbered if there are several (GROQ_API_KEY_1, GROQ_API_KEY_2, ...).
+# Entries without a key are skipped.
 #
 # Order: free entries first, top to bottom. When one is out of quota or down, the
 # next is tried within the same request. Paid entries come last, cheapest first,
@@ -27,6 +26,13 @@ providers:
     link: https://console.groq.com/keys
     free: true
     models: [groq/openai/gpt-oss-120b, groq/openai/gpt-oss-20b]
+    max_prompt_tokens: 7000  # free accounts get 8000 tokens a minute, so longer chats skip this one
+
+  zai:
+    key: ZAI_API_KEY
+    link: https://z.ai/manage-apikey/apikey-list
+    free: true
+    models: [zai/glm-4.7-flash]
 
   openrouter_free:           # picks one of OpenRouter's free models
     key: OPENROUTER_API_KEY
@@ -61,7 +67,8 @@ router_settings:
   routing_strategy: simple-shuffle   # spreads requests over keys of the same rank
   num_retries: 1
   allowed_fails: 0           # a key that fails rests at once...
-  cooldown_time: 60          # ...for this many seconds
+  cooldown_time: 10          # ...for this many seconds; src/rotation.py decides on longer rests
+  retry_policy: {AuthenticationErrorRetries: 1, BadRequestErrorRetries: 1}   # a rejected key: try the next
   model_group_alias: {cheap: chat-default}
 
 litellm_settings:

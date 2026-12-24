@@ -1,12 +1,15 @@
 """Central configuration: config/config.yaml + .env (secrets)."""
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import yaml
 from dotenv import dotenv_values
+
+log = logging.getLogger(__name__)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = REPO_ROOT / "config" / "config.yaml"
@@ -107,21 +110,33 @@ def env_file() -> Path:
     return PRIVATE_ENV_FILE if PRIVATE_ENV_FILE.exists() else REPO_ROOT / ".env"
 
 
-_from_env_file: set[str] = set()
+def read_env_file() -> dict[str, str]:
+    return {k: v or "" for k, v in dotenv_values(env_file()).items()}
+
+
+_loaded: set[str] = set()        # names this module put into the environment
 
 
 def load_env() -> None:
-    """Load the key file into the environment. Can be called again after the file
-    changed: names that were removed from it are dropped. Variables set outside the
-    file keep their value."""
-    values = {k: v or "" for k, v in dotenv_values(env_file()).items()}
-    for name in _from_env_file - values.keys():
+    """Load the saved keys and the .env file into the environment. Can be called
+    again after a change: names that are gone from both are dropped. Variables set
+    outside keep their value, except that a saved key always wins."""
+    from .keystore import KeyStore, KeyStoreError
+    values = read_env_file()
+    saved: dict[str, str] = {}
+    store = KeyStore()
+    if store.exists:
+        try:
+            saved = store.load()
+        except KeyStoreError as exc:
+            log.error("saved keys are not available: %s", exc)
+    for name in _loaded - values.keys() - saved.keys():
         os.environ.pop(name, None)
-    for name, value in values.items():
-        if name in _from_env_file or name not in os.environ:
+    for name, value in {**values, **saved}.items():
+        if name in _loaded or name in saved or name not in os.environ:
             os.environ[name] = value
-            _from_env_file.add(name)
-    _from_env_file.intersection_update(values)
+            _loaded.add(name)
+    _loaded.intersection_update({**values, **saved})
 
 
 def load_config(path: Path | None = None) -> Config:

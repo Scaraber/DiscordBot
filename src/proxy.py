@@ -6,6 +6,7 @@ Also holds the hook the proxy calls to record usage and keep the paid limit.
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import os
 import sys
@@ -16,6 +17,7 @@ from litellm.integrations.custom_logger import CustomLogger
 
 from .config import load_config
 from .models import build_plan, litellm_config, load_models, paid_limits
+from .rotation import RestingKeys
 from .settings import RUNTIME_DIR, write_private
 from .usage import UsageLedger
 
@@ -32,28 +34,63 @@ def _model_info(kwargs: dict) -> dict:
     return params.get("model_info") or {}
 
 
+def _prompt_tokens(messages, request: dict | None) -> int:
+    """A quick estimate, slightly high. Counting exactly would take longer than a failed try."""
+    parts = [messages, *((request or {}).get(name) for name in ("system", "tools"))]
+    return sum(len(json.dumps(p, default=str, ensure_ascii=False)) for p in parts if p) // 4
+
+
 class UsageHook(CustomLogger):
     def __init__(self, ledger: UsageLedger | None = None) -> None:
         super().__init__()
         self.ledger = ledger or UsageLedger()
+        self.resting = RestingKeys(self.ledger.path)
 
     async def async_filter_deployments(self, model, healthy_deployments, messages,
                                        request_kwargs=None, parent_otel_span=None):
-        """Leave out paid models once a spending limit is reached."""
-        free = [d for d in healthy_deployments if (d.get("model_info") or {}).get("bot_free") is True]
-        if len(free) == len(healthy_deployments):
-            return healthy_deployments
+        """Leave out what can't or mustn't answer now: keys that rest, models the chat is
+        too long for, and paid models once a spending limit is reached."""
+        infos = [d.get("model_info") or {} for d in healthy_deployments]
         try:
-            within = self.ledger.within(paid_limits(load_models()))   # read live: the page may change it
+            resting = self.resting.now()
+        except Exception:  # noqa: BLE001 — then just try them all
+            log.exception("could not read which keys rest")
+            resting = {}
+        tokens = _prompt_tokens(messages, request_kwargs) if any(i.get("bot_max_prompt") for i in infos) else 0
+        paid_allowed = None
+        result = []
+        for deployment, info in zip(healthy_deployments, infos, strict=True):
+            if resting and self.resting.state(str(info.get("id", "||")), resting):
+                continue
+            if info.get("bot_max_prompt") and tokens > info["bot_max_prompt"]:
+                continue
+            if info.get("bot_free") is not True:
+                if paid_allowed is None:
+                    paid_allowed = self._may_spend()
+                if not paid_allowed:
+                    continue
+            result.append(deployment)
+        return result
+
+    def _may_spend(self) -> bool:
+        try:
+            return self.ledger.within(paid_limits(load_models()))   # read live: the page may change it
         except Exception:  # noqa: BLE001 — if spending can't be checked, don't spend
             log.exception("could not check the spending limit; paid models are off")
-            within = False
-        return healthy_deployments if within else free
+            return False
+
+    async def async_pre_call_deployment_hook(self, kwargs, call_type):
+        """Free Gemini accounts have no room for stored prompt caches: asking for one fails."""
+        if str(kwargs.get("model", "")).startswith("gemini") or kwargs.get("custom_llm_provider") == "gemini":
+            return _without_cache_marks(kwargs)
+        return None
 
     def _record(self, kwargs: dict, ok: bool) -> None:
         info = _model_info(kwargs)
         if str(info.get("id", "")).count("|") < 2:
             return                                   # failed before a model was picked
+        if not ok and "No deployments available" in str(kwargs.get("exception")):
+            return                                   # the router gave up; this key's own failure is already noted
         entry = kwargs.get("standard_logging_object") or {}
         try:
             self.ledger.record(
@@ -64,12 +101,31 @@ class UsageHook(CustomLogger):
             )
         except Exception:  # noqa: BLE001 — bookkeeping must not break replies
             log.exception("could not record usage")
+            return
+        try:
+            if ok:
+                self.resting.worked(info["id"])
+            else:
+                error = kwargs.get("exception")
+                status = getattr(error, "status_code", None)
+                self.resting.failed(info["id"], int(status) if str(status).isdigit() else None, str(error or ""))
+        except Exception:  # noqa: BLE001
+            log.exception("could not record a failed key")
 
     async def async_log_success_event(self, kwargs, response_obj, start_time, end_time):
         self._record(kwargs, ok=True)
 
     async def async_log_failure_event(self, kwargs, response_obj, start_time, end_time):
         self._record(kwargs, ok=False)
+
+
+def _without_cache_marks(value):
+    if isinstance(value, dict):
+        return {k: _without_cache_marks(v) if k in ("messages", "system", "tools", "content", "function") else v
+                for k, v in value.items() if k != "cache_control"}
+    if isinstance(value, list):
+        return [_without_cache_marks(v) for v in value]
+    return value
 
 
 usage_hook = UsageHook()

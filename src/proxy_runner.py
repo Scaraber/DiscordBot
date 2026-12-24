@@ -14,6 +14,7 @@ from urllib.parse import urlparse
 import aiohttp
 
 from . import config, models, settings
+from .keystore import KeyStore
 
 log = logging.getLogger(__name__)
 
@@ -45,7 +46,7 @@ def _signature() -> tuple:
 
 def _mtimes() -> tuple:
     result = []
-    for path in (config.env_file(), models.MODELS_PATH, settings.SETTINGS_PATH):
+    for path in (config.env_file(), KeyStore().path, models.MODELS_PATH, settings.SETTINGS_PATH):
         try:
             result.append((str(path), path.stat().st_mtime_ns))
         except FileNotFoundError:
