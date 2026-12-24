@@ -1,5 +1,5 @@
 ---
-description: migrated from src_2 (nice_chinese_man.txt)
+description: Friendly Chinese man who enjoys sharing his culture
 name: nice_chinese_man
 ---
 

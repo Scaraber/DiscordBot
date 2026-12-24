@@ -2,9 +2,9 @@
 import pytest
 from claude_agent_sdk import AssistantMessage, ResultMessage, TextBlock
 
-from src.config import Config, load_config
-from src.kernel.claude_agent_sdk_adapter import ClaudeAgentSdkKernel, read_guard
-from src.kernel.port import KernelSession
+from discordbot.config import Config, load_config
+from discordbot.kernel.claude import ClaudeAgentSdkKernel, read_guard
+from discordbot.kernel.port import KernelSession
 
 
 def make_kernel(tmp_path, **kernel_cfg):
@@ -70,7 +70,7 @@ def test_keys_are_hidden_from_the_runtime(tmp_path, monkeypatch):
 
 
 def test_redact(monkeypatch):
-    from src.secrets import redact
+    from discordbot.secrets import redact
 
     monkeypatch.setenv("DISCORD_TOKEN", "discord-secret")
     assert redact("it is discord-secret!") == "it is [hidden]!"
@@ -83,14 +83,14 @@ def test_private_env_file_wins(tmp_path, monkeypatch):
     private.write_text("DISCORD_TOKEN=from-private-file\n")
     monkeypatch.setenv("DISCORD_TOKEN", "x")            # restored after the test
     monkeypatch.delenv("DISCORD_TOKEN")
-    monkeypatch.setattr("src.config.PRIVATE_ENV_FILE", private)
+    monkeypatch.setattr("discordbot.config.PRIVATE_ENV_FILE", private)
     assert load_config().discord.token == "from-private-file"
 
 
 def test_skill_names_and_descriptions_cannot_escape(tmp_path):
     import yaml
 
-    from src.services.skills import SkillStore
+    from discordbot.skills import SkillStore
 
     store = SkillStore(tmp_path / "pack")
     store.ensure_plugin()
