@@ -3,7 +3,10 @@ rem One-command start. Examples:
 rem   run              (terminal chat; proxy auto-starts)
 rem   run --discord    (Discord bot)
 rem   run --cli --kernel mock   (offline smoke test, no keys needed)
+setlocal
 cd /d "%~dp0"
+rem lets the bot print any character, also when its output goes to a file
+set PYTHONUTF8=1
 where uv >nul 2>nul
 if not errorlevel 1 (
     rem installs or updates the libraries when needed, then starts

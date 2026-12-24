@@ -54,6 +54,13 @@ runuser -u discordbot -- bash -euo pipefail -c '
     done
 ' _ "$STATE" "$APP"
 
+log "secret for the encrypted key database"
+if [[ ! -s /etc/discord-bot/master.key ]]; then
+    install -d -m 0700 /etc/discord-bot
+    # made once and never replaced: saved keys cannot be read without it
+    (umask 077; head -c 48 /dev/urandom | base64 -w 0 > /etc/discord-bot/master.key)
+fi
+
 log "libraries (exact versions from uv.lock, prebuilt only)"
 install_uv
 (cd "$APP" && UV_PYTHON_DOWNLOADS=never UV_COMPILE_BYTECODE=1 UV_CACHE_DIR=/var/cache/discordbot-uv \

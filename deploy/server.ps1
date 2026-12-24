@@ -82,7 +82,7 @@ function Send-Keys {
     $env1 = Join-Path $Private '.env'
     $env2 = Join-Path $Repo '.env'
     $file = if (Test-Path $env1) { $env1 } elseif (Test-Path $env2) { $env2 } else { '' }
-    if (-not $file) { Stop-WithMessage "No keys found. Put them in $env1 first (see .env.example)." }
+    if (-not $file) { Stop-WithMessage "No keys file found. Put your keys in $env1 (see .env.example), or enter them on the server's own page: server admin" }
     Write-Host "Sending $file"
     Write-Host 'Stop the bot on this PC while the server runs it, or it will answer twice.'
     $address = Get-Address

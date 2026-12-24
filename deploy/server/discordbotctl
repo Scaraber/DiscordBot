@@ -6,6 +6,7 @@ set -euo pipefail
 APP=/opt/discordbot
 STATE=/var/lib/discordbot
 ENV_FILE=$STATE/.discord-bot/.env
+KEYS_DB=$STATE/.discord-bot/keys.db
 ADMIN_LINK=$STATE/.discord-bot/admin-link.txt
 
 usage() {
@@ -30,6 +31,8 @@ as_bot() {
         -p PrivateNetwork=yes -E HOME="$STATE" -E DISCORDBOT_DATA_DIR="$STATE/data" \
         -E PYTHONDONTWRITEBYTECODE=1 "$APP/.venv/bin/python" "$@"
 }
+
+has_keys() { [[ -f $ENV_FILE || -f $KEYS_DB ]]; }
 
 # Root never writes inside the bot's folder: a hijacked bot could plant links there.
 write_as_bot() {
@@ -61,7 +64,7 @@ import_keys() {
 
 admin() {
     grep -q -- '"--admin"' "$APP/src/main.py" || die "this version of the bot has no admin page yet"
-    trap 'systemctl stop discordbot-admin; [[ ! -f $ENV_FILE ]] || systemctl start discordbot' EXIT
+    trap 'systemctl stop discordbot-admin; systemctl start discordbot' EXIT
     trap 'exit 0' INT TERM HUP
     systemctl stop discordbot-admin
     runuser -u discordbot -- rm -f "$ADMIN_LINK"
@@ -93,7 +96,7 @@ update() {
     git -C "$APP" --no-pager log --oneline "$old..$new"
     "$0" backup
     git -C "$APP" checkout --quiet --force --detach "$new"
-    if "$APP/deploy/server/install.sh" && { [[ ! -f $ENV_FILE ]] || stays_up; }; then
+    if "$APP/deploy/server/install.sh" && { ! has_keys || stays_up; }; then
         echo "updated to ${new:0:7}"
         return
     fi
@@ -126,7 +129,7 @@ shift || true
 case $command in
     status)
         systemctl --no-pager --lines=5 status discordbot || true
-        [[ -f $ENV_FILE ]] || echo "No keys yet: send them with 'server.bat keys' on your PC."
+        has_keys || echo "No keys yet: use 'server keys' or 'server admin' on your PC."
         systemctl --no-pager list-timers discordbot-backup.timer
         ;;
     logs) journalctl -u discordbot -n 50 -f ;;
