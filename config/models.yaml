@@ -1,5 +1,5 @@
-# LiteLLM proxy config — the model & key rotation plane (ARCHITECTURE.md §7).
-# Run: scripts/run_proxy.bat  (or .sh)
+# LiteLLM proxy config: which models and keys the bot uses.
+# The bot starts the proxy itself. By hand: litellm --config config/models.yaml --host 127.0.0.1 --port 4000
 # Docs: docs.litellm.ai/docs/routing (fallbacks, cooldowns, priority)
 #
 # Multiple keys for one provider = multiple deployments sharing a model_name;
@@ -36,14 +36,14 @@ model_list:
   #     api_key: os.environ/ANTHROPIC_API_KEY
   #     order: 4
 
-  # ---- cheap tier for memory extraction / summarization (tag: cheap) ----
+  # ---- cheap tier (not used by the bot yet) ----
   - model_name: cheap
     litellm_params:
       model: gemini/gemini-3.5-flash-lite
       api_key: os.environ/GOOGLE_API_KEY_1
       order: 1
 
-  # ---- image generation deployments (imagegen service, later) ----
+  # ---- image generation deployments (not used by the bot yet) ----
   # - model_name: image-gen
   #   litellm_params:
   #     model: gemini/gemini-nano-banana-2.1   # paid tier only

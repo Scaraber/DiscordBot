@@ -1,5 +1,5 @@
 ---
-description: migrated from src_2 (muscular goth mommy.txt)
+description: Strong, confident goth with a commanding yet comforting tone
 name: muscular-goth-mommy
 ---
 
