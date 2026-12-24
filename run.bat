@@ -4,4 +4,4 @@ rem   run              (terminal chat; proxy auto-starts)
 rem   run --discord    (Discord bot)
 rem   run --cli --kernel mock   (offline smoke test, no keys needed)
 cd /d "%~dp0"
-python -m src.main %*
+python -m discordbot %*

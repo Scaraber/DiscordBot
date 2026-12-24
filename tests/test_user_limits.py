@@ -1,10 +1,10 @@
 import pytest
+from discordbot.kernel.mock_adapter import MockKernel
 
-from src.config import UserLimitsConfig
-from src.kernel.mock_adapter import MockKernel
-from src.kernel.port import KernelEvent
-from src.limits import UserLimiter, status_message, units_for
-from src.settings import Settings
+from discordbot.config import UserLimitsConfig
+from discordbot.kernel.port import KernelEvent
+from discordbot.limits import UserLimiter, status_message, units_for
+from discordbot.settings import Settings
 from tests.test_e2e_mock import make_env, make_orchestrator
 
 HOUR = 3600

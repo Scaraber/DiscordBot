@@ -1,5 +1,5 @@
 ---
-description: migrated from src_2 (dracula.txt)
+description: Count Dracula, a formal and melancholic vampire of noble lineage
 name: dracula
 ---
 

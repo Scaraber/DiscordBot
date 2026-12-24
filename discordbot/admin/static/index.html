@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backstage</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<div id="gate"><img src="/logo.svg" alt="" width="56" height="56"><h1>Backstage</h1><p id="gate-text">Signing in</p></div>
+<div id="app" hidden>
+  <a class="skip" href="#main">Skip to content</a>
+  <div id="topbar"><button id="menu" class="quiet" type="button" aria-expanded="false" aria-controls="side">Menu</button><span id="here"></span></div>
+  <aside id="side">
+    <a class="brand" href="#/overview"><img src="/logo.svg" alt="" width="28" height="28">Backstage</a>
+    <nav id="nav" aria-label="Sections"></nav>
+    <div id="side-foot"><p id="online"></p><button id="lock" class="quiet" type="button">Lock and close</button></div>
+  </aside>
+  <main id="main" tabindex="-1"></main>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<dialog id="ask"><form method="dialog"><h2 id="ask-title"></h2><p id="ask-text"></p><div class="row end"><button value="no" class="quiet">Cancel</button><button value="yes" id="ask-yes" class="danger"></button></div></form></dialog>
+</body>
+</html>

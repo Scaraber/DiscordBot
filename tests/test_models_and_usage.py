@@ -1,8 +1,8 @@
 import pytest
 
-from src.models import ModelsConfigError, PaidLimits, build_plan, find_keys, litellm_config, load_models
-from src.settings import Settings
-from src.usage import UsageLedger, report
+from discordbot.models import ModelsConfigError, PaidLimits, build_plan, find_keys, litellm_config, load_models
+from discordbot.settings import Settings
+from discordbot.usage import UsageLedger, report
 
 PRICES = {"a/dear": {"input_cost_per_token": 3e-6, "output_cost_per_token": 9e-6},
           "b/cheap": {"input_cost_per_token": 1e-7, "output_cost_per_token": 5e-7}}
@@ -60,7 +60,7 @@ def test_shipped_file_spends_nothing_and_page_settings_override_it():
 
 
 async def test_hook_records_cost_and_stops_paid_models_at_the_limit(tmp_path):
-    from src.proxy import UsageHook
+    from discordbot.proxy import UsageHook
 
     hook = UsageHook(UsageLedger(tmp_path / "u.db"))
     deployments = [{"model_info": {"id": f"{n}|m|K", "bot_free": n == "gift"}} for n in ("gift", "cheap")]
@@ -85,7 +85,7 @@ async def test_hook_records_cost_and_stops_paid_models_at_the_limit(tmp_path):
 
 
 async def test_paid_is_off_when_spending_cannot_be_checked(tmp_path):
-    from src.proxy import UsageHook
+    from discordbot.proxy import UsageHook
 
     Settings(paid_daily_limit_usd=1).save()
     broken = tmp_path / "broken.db"
@@ -97,7 +97,7 @@ async def test_paid_is_off_when_spending_cannot_be_checked(tmp_path):
 def test_env_file_reload(tmp_path, monkeypatch):
     import os
 
-    from src import config
+    from discordbot import config
 
     path = tmp_path / "home" / ".env"
     path.parent.mkdir()

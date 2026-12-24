@@ -62,14 +62,6 @@ providers:
   #   models: [ollama_chat/qwen3:8b]
   #   params: {api_base: http://127.0.0.1:11434}
 
-# Everything below goes to the LiteLLM proxy unchanged (docs.litellm.ai/docs/routing).
-router_settings:
-  routing_strategy: simple-shuffle   # spreads requests over keys of the same rank
-  num_retries: 1
-  allowed_fails: 0           # a key that fails rests at once...
-  cooldown_time: 10          # ...for this many seconds; src/rotation.py decides on longer rests
-  retry_policy: {AuthenticationErrorRetries: 1, BadRequestErrorRetries: 1}   # a rejected key: try the next
-  model_group_alias: {cheap: chat-default}
-
+# Passed on to LiteLLM (docs.litellm.ai/docs/proxy/config_settings).
 litellm_settings:
   request_timeout: 120

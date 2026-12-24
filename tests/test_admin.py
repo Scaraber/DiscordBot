@@ -5,9 +5,9 @@ import stat
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
-from src import config
-from src.admin.server import AdminServer
-from src.settings import Settings
+from discordbot import config
+from discordbot.admin.server import AdminServer
+from discordbot.settings import Settings
 
 KEY = "AIza-test-key-000000001234"
 
