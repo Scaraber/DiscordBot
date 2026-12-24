@@ -47,7 +47,7 @@ Run `.\server` for the other commands: status, logs, admin, update, backup and r
 - **An update does not run.** `.\server update` goes back to the previous version by itself.
 - **Do not destroy the stack** unless you want the server and its data gone.
 
-Data backups never contain keys. Keys saved on the admin page are encrypted, and the secret that opens them,
+Data backups never contain keys or chat history, so chats you delete do not live on in them. Keys saved on the admin page are encrypted, and the secret that opens them,
 `/etc/discord-bot/master.key`, never leaves the server; on a new server enter the keys again. Oracle's weekly disk backups contain both, as they copy the whole disk.
 
 ## Another server
