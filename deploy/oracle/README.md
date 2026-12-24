@@ -29,7 +29,9 @@ A small Arm server in Oracle's Always Free allowance, set up like this:
 4. **Connect.** When the job has succeeded, copy `server_ip` from its Outputs, wait five minutes for the first start,
    and run `.\server connect ADDRESS`. The first time, SSH shows a fingerprint. To be certain it is your server, compare
    it with the one in Oracle's console history (the instance's page > Console connection).
-5. **Send your keys.** Run `.\server keys`. It sends your `.env` through SSH and starts the bot. Stop the bot on your PC
+5. **Send your keys.** Run `.\server keys`. It sends your `.env` through SSH and starts the bot. If you
+   keep your keys in the admin app instead, run `.\server admin`, open the link it prints, and enter them there: keys saved on
+   your PC are locked to that PC and cannot be copied. Stop the bot on your PC
    first, or both will answer.
 
 Run `.\server` for the other commands: status, logs, admin, update, backup and restore.
@@ -47,7 +49,7 @@ Run `.\server` for the other commands: status, logs, admin, update, backup and r
 - **An update does not run.** `.\server update` goes back to the previous version by itself.
 - **Do not destroy the stack** unless you want the server and its data gone.
 
-Data backups never contain keys. Keys saved on the admin page are encrypted, and the secret that opens them,
+Data backups never contain keys or chat history, so chats you delete do not live on in them. Keys saved on the admin page are encrypted, and the secret that opens them,
 `/etc/discord-bot/master.key`, never leaves the server; on a new server enter the keys again. Oracle's weekly disk backups contain both, as they copy the whole disk.
 
 ## Another server
