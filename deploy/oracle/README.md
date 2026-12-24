@@ -29,8 +29,9 @@ A small Arm server in Oracle's Always Free allowance, set up like this:
 4. **Connect.** When the job has succeeded, copy `server_ip` from its Outputs, wait five minutes for the first start,
    and run `.\server connect ADDRESS`. The first time, SSH shows a fingerprint. To be certain it is your server, compare
    it with the one in Oracle's console history (the instance's page > Console connection).
-5. **Send your keys.** Run `.\server keys`. It sends your `.env` through SSH and starts the bot. Or run
-   `.\server admin`, open the link it prints, and enter the Discord token and AI keys there. Stop the bot on your PC
+5. **Send your keys.** Run `.\server keys`. It sends your `.env` through SSH and starts the bot. If you
+   keep your keys in the admin app instead, run `.\server admin`, open the link it prints, and enter them there: keys saved on
+   your PC are locked to that PC and cannot be copied. Stop the bot on your PC
    first, or both will answer.
 
 Run `.\server` for the other commands: status, logs, admin, update, backup and restore.

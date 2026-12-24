@@ -54,12 +54,13 @@ import_keys() {
     [[ -f $file ]] || die "no such file: $file"
     if ! grep -qE '^[[:space:]]*(export[[:space:]]+)?DISCORD_TOKEN[[:space:]]*=[[:space:]]*[^[:space:]#]' "$file"; then
         shred -u "$file"
-        die "DISCORD_TOKEN is empty or missing in that file, so nothing was changed"
+        die "That file has no DISCORD_TOKEN, so nothing was changed. If your keys are saved in the admin app, enter them on the server's own page: server admin"
     fi
     tr -d '\r' < "$file" | write_as_bot "$ENV_FILE"
     shred -u "$file"
     systemctl restart discordbot
     echo "keys installed, bot starting"
+    [[ ! -f $KEYS_DB ]] || echo "Keys saved on the server's admin page are used before the ones in this file."
 }
 
 admin() {
