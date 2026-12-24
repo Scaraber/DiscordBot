@@ -34,7 +34,7 @@ _REJECTED = re.compile(r"api[ _]key not valid|invalid[ _]api[ _]key|api_key_inva
 _NO_CREDIT = re.compile(r"insufficient[ _](balance|credit|quota|funds)|credit balance|payment required|"
                         r"billing.{0,30}(required|disabled|not active)", re.I)
 _DAILY = re.compile(r"per[ _-]?day|\bdaily\b|\b[RT]PD\b|limit:? 0\b", re.I)
-_WAIT = re.compile(r"(?:try again in|retry (?:after|in)|retryDelay\W+)\s*((?:\d+(?:\.\d+)?\s*(?:ms|h|m|s)\w*\s*)+)", re.I)
+_WAIT = re.compile(r"(?:try again in|retry (?:after|in)|retryDelay\W+)\s*((?:\d+(?:\.\d+)?\s*(?:ms|h|m|s)[a-z]*\s*)+)", re.I)
 _PART = re.compile(r"(\d+(?:\.\d+)?)\s*(ms|h|m|s)", re.I)
 
 

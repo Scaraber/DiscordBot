@@ -68,7 +68,7 @@ def test_preflight_needs_a_usable_model(monkeypatch):
     with pytest.raises(PreflightError, match="spending limit is 0"):
         check_models()
     monkeypatch.setenv("GOOGLE_API_KEY_1", "free-key")
-    assert any("anthropic" in w for w in check_models())
+    assert any("Anthropic" in w for w in check_models())
 
 
 async def test_mock_mode_needs_no_keys(monkeypatch):

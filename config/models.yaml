@@ -29,12 +29,14 @@ providers:
     max_prompt_tokens: 7000  # free accounts get 8000 tokens a minute, so longer chats skip this one
 
   zai:
+    title: Z.ai
     key: ZAI_API_KEY
     link: https://z.ai/manage-apikey/apikey-list
     free: true
     models: [zai/glm-4.7-flash]
 
   openrouter_free:           # picks one of OpenRouter's free models
+    title: OpenRouter
     key: OPENROUTER_API_KEY
     link: https://openrouter.ai/keys
     free: true
@@ -46,11 +48,13 @@ providers:
     models: [anthropic/claude-haiku-5-5]
 
   deepseek:
+    title: DeepSeek
     key: DEEPSEEK_API_KEY
     link: https://platform.deepseek.com/api_keys
     models: [deepseek/deepseek-flash]
 
   google_paid:               # a Google key whose project has billing turned on
+    title: Google with billing
     key: GOOGLE_PAID_API_KEY
     link: https://aistudio.google.com/apikey
     models: [gemini/gemini-3.5-flash-lite]

@@ -41,7 +41,7 @@ async function overview({ background }) {
       s.order.length > 0 && section("Who answers next",
         el("p", { className: "soft" }, "Free models first, then the cheapest paid one. If one can't answer, the next takes over within the same message."),
         el("ol", { className: "order" }, s.order.map((o) => el("li", { className: o.resting ? "resting" : "" },
-          el("span", {}, `${shortModel(o.model)} `, el("span", { className: "soft" }, `${nice(o.provider)}${o.free ? "" : ", paid"}`)),
+          el("span", {}, `${shortModel(o.model)} `, el("span", { className: "soft" }, `${o.title}${o.free ? "" : ", paid"}`)),
           el("span", { className: "small" }, o.resting ? restText(o.resting) : [el("span", { className: "dot good" }), "Ready"]))))),
       section("Latest chats", s.recent.length ? el("ul", { className: "chat-list" }, s.recent.map(chatLink)) :
         el("p", { className: "soft" }, "Chats appear here once someone writes to the bot."))),
@@ -222,8 +222,8 @@ async function keys({ argument }) {
   function provider(p) {
     const mine = s.keys.filter((k) => k.prefix === p.prefix && k.list === selected);
     return el("div", { className: "provider" },
-      el("div", { className: "row between" }, el("h3", {}, nice(p.name)), p.link.startsWith("https://") && el("a", { className: "small", href: p.link, target: "_blank", rel: "noopener noreferrer" }, "Get a key")),
-      el("p", { className: "small soft" }, p.models.join(", ")), mine.map(keyRow), p.prefix ? addKey(p.prefix, nice(p.name), selected) : el("p", { className: "small" }, "Needs no key."));
+      el("div", { className: "row between" }, el("h3", {}, p.name), p.link.startsWith("https://") && el("a", { className: "small", href: p.link, target: "_blank", rel: "noopener noreferrer" }, "Get a key")),
+      el("p", { className: "small soft" }, p.models.map(shortModel).join(", ")), mine.map(keyRow), p.prefix ? addKey(p.prefix, p.name, selected) : el("p", { className: "small" }, "Needs no key."));
   }
   function shared(prefix, title, text) {
     const mine = s.keys.filter((k) => k.prefix === prefix);
@@ -276,7 +276,7 @@ function usage(title, rows) {
   const sum = (free) => rows.filter((r) => r.free === free).reduce((a, r) => a + r.list_usd, 0);
   return section(title, el("p", {}, `You paid ${money(sum(false))}. At normal prices, the free answers would have cost ${money(sum(true))}.`),
     table([["Model"], ["Answers", "num"], ["Failed", "num"], ["Tokens in", "num"], ["Tokens out", "num"], ["Cost", "num"]],
-      rows.map((r) => [el("span", {}, `${shortModel(r.model)} `, el("span", { className: "soft" }, nice(r.provider))), count(r.calls), count(r.failed), count(r.tokens_in), count(r.tokens_out), r.free ? "Free" : money(r.list_usd)])));
+      rows.map((r) => [el("span", {}, `${shortModel(r.model)} `, el("span", { className: "soft" }, r.title)), count(r.calls), count(r.failed), count(r.tokens_in), count(r.tokens_out), r.free ? "Free" : money(r.list_usd)])));
 }
 async function spending() {
   const s = await call("spending");
@@ -300,7 +300,7 @@ async function people() {
   const used = (w) => `${count(w.used)} of ${count(w.limit)}`;
   return { node: page("People", "A fair share for everyone. Someone who has used theirs up is told when they can write again, and that reply costs you nothing.",
     section("Limits per person", form({ className: "stack" }, save, enabled, el("div", { className: "fields" },
-      field("messages", "Messages", s.messages), field("window_hours", "every (hours)", s.window_hours, { max: 168, step: "any" }), field("weekly_messages", "Messages per week", s.weekly_messages), el("button", {}, "Save limits"))),
+      field("messages", "Messages", s.messages), field("window_hours", "Every how many hours", s.window_hours, { max: 168, step: "any" }), field("weekly_messages", "Messages per week", s.weekly_messages), el("button", {}, "Save limits"))),
       el("p", { className: "small soft" }, "A heavy message, such as one in a long chat or with a web search, counts as up to 10. The time starts with someone's first message.")),
     section("Who has used what", s.list.length ? [table([["Person"], ["Now", "num"], ["Refills"], ["This week", "num"], ["Refills"], ["", "num"]], s.list.map((p) => [
       el("span", {}, p.name), ...p.windows.flatMap((w) => [el("span", { className: w.used >= w.limit ? "bad" : "" }, used(w)), w.used ? when(w.ends) : ""]),

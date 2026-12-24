@@ -8,11 +8,11 @@ from dataclasses import asdict
 from datetime import datetime, timedelta
 
 from .. import config
-from ..channels.envelope import CAPABILITIES
+from ..channels.envelope import DISCORD_CAN
 from ..chatlog import ChatLog
 from ..keystore import SHARED, KeyStore, KeyStoreError, Rejected
 from ..limits import UserLimiter
-from ..models import build_plan, find_keys, load_models, paid_limits
+from ..models import build_plan, find_keys, load_models, paid_limits, provider_title
 from ..orchestrator.prompt import prompt_parts
 from ..personas import PersonaStore
 from ..rotation import RestingKeys
@@ -21,7 +21,6 @@ from ..skills import SkillStore
 from ..status import read_status
 from ..usage import UsageLedger, day_start, month_start
 
-DISCORD_CAN = tuple(c for c in CAPABILITIES if c != "embed")
 CHART_DAYS = 14
 
 
@@ -94,7 +93,7 @@ class Api:
                 {"reason": "off" if not plan.limits.allow_paid else "limit"} if not d.free and not may_spend else None
             same = next((o for o in order if o["model"] == d.model and o["provider"] == d.provider), None)
             if same is None:
-                order.append({"provider": d.provider, "model": d.model, "free": d.free, "resting": state})
+                order.append({"provider": d.provider, "title": provider_title(plan.raw, d.provider), "model": d.model, "free": d.free, "resting": state})
             elif state is None:
                 same["resting"] = None                # another key for it still works
         start = datetime.fromtimestamp(today).astimezone()
@@ -244,7 +243,7 @@ class Api:
             "warnings": plan.warnings,
             "lists": [asdict(entry) for entry in lists],
             "keys": [describe(k) for k in saved],
-            "providers": [{"name": name, "prefix": e.get("key") or "", "free": e.get("free") is True,
+            "providers": [{"name": provider_title({"providers": providers}, name), "prefix": e.get("key") or "", "free": e.get("free") is True,
                            "link": e.get("link") or "", "models": [m.rsplit("/", 1)[-1] for m in e["models"]]}
                           for name, e in providers.items()],
             "env_file": {"path": str(config.env_file()),
@@ -304,11 +303,13 @@ class Api:
         free_only = self.store.active().mode == "free_only"
         # a free-only list turns paid use off without changing the saved limit
         daily = settings.paid_daily_limit_usd if settings.paid_daily_limit_usd is not None else limits.daily_usd
+
+        def usage(since: float) -> list[dict]:
+            return [{**asdict(r), "title": provider_title(raw, r.provider)} for r in self.ledger.rows_since(since)]
         return {
             "daily": daily, "monthly": limits.monthly_usd, "free_only": free_only,
             "today": self.ledger.paid_since(today), "month": self.ledger.paid_since(month_start()),
-            "usage": {"today": [asdict(r) for r in self.ledger.rows_since(today)],
-                      "month": [asdict(r) for r in self.ledger.rows_since(today - 29 * 86400)]},
+            "usage": {"today": usage(today), "month": usage(today - 29 * 86400)},
         }
 
     def save_spending(self, body: dict) -> dict:

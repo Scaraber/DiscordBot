@@ -1,6 +1,7 @@
 import pytest
 
 from discordbot.models import ModelsConfigError, PaidLimits, build_plan, find_keys, litellm_config, load_models
+from discordbot.proxy import UsageHook
 from discordbot.settings import Settings
 from discordbot.usage import UsageLedger, report
 
@@ -44,54 +45,47 @@ def test_paid_needs_a_limit_and_a_price():
             build_plan(catalog(paid_daily_limit_usd=bad), {}, PRICES)
 
 
-def test_switched_off_key_is_skipped():
-    plan = build_plan(catalog(off_keys=["GIFT_KEY_1"]), {"GIFT_KEY_1": "1", "GIFT_KEY_2": "2"}, PRICES)
-    assert {d.key_name for d in plan.deployments} == {"GIFT_KEY_2"}
-
-
 def test_shipped_file_spends_nothing_and_page_settings_override_it():
     raw = load_models()
     env = {entry["key"]: name for name, entry in raw["providers"].items()}
     plan = build_plan(raw, env)
-    assert len(plan.deployments) == 8                      # every paid model has a known price
+    assert len(plan.deployments) == 9                      # every paid model has a known price
     assert all(d.free for d in plan.usable)
     Settings(paid_daily_limit_usd=0.5).save()
     assert build_plan(load_models(), env).limits == PaidLimits(0.5, 5)
 
 
 async def test_hook_records_cost_and_stops_paid_models_at_the_limit(tmp_path):
-    from discordbot.proxy import UsageHook
-
     hook = UsageHook(UsageLedger(tmp_path / "u.db"))
-    deployments = [{"model_info": {"id": f"{n}|m|K", "bot_free": n == "gift"}} for n in ("gift", "cheap")]
-
-    async def allowed():
-        return [d["model_info"]["id"][:5] for d in await hook.async_filter_deployments("m", deployments, None)]
 
     async def paid_call(cost):
-        await hook.async_log_success_event({"litellm_params": {"metadata": deployments[1]}, "response_cost": cost},
-                                           None, 0, 0)
+        info = {"model_info": {"id": "cheap|m|K", "bot_free": False}}
+        await hook.async_log_success_event({"litellm_params": {"metadata": info}, "response_cost": cost}, None, 0, 0)
 
-    assert await allowed() == ["gift|"]                    # shipped limit is 0
+    assert not hook.may_spend()                            # shipped limit is 0
     Settings(paid_daily_limit_usd=0.10, paid_monthly_limit_usd=5).save()
-    assert await allowed() == ["gift|", "cheap"]
+    assert hook.may_spend()
     await paid_call(0.06)
-    assert await allowed() == ["gift|", "cheap"]
+    assert hook.may_spend()
     await paid_call(0.06)
-    assert await allowed() == ["gift|"]
+    assert not hook.may_spend()
     Settings(paid_daily_limit_usd=1, paid_monthly_limit_usd=0.12).save()
-    assert await allowed() == ["gift|"]                    # the monthly limit holds too
+    assert not hook.may_spend()                            # the monthly limit holds too
     assert "$0.12 of $1.00" in report(hook.ledger, PaidLimits(1, 5))
 
 
-async def test_paid_is_off_when_spending_cannot_be_checked(tmp_path):
-    from discordbot.proxy import UsageHook
-
+def test_paid_is_off_when_spending_cannot_be_checked(tmp_path):
     Settings(paid_daily_limit_usd=1).save()
     broken = tmp_path / "broken.db"
     broken.write_bytes(b"not a database" * 100)
-    paid = [{"model_info": {"id": "p|m|K", "bot_free": False}}]
-    assert await UsageHook(UsageLedger(broken)).async_filter_deployments("m", paid, None) == []
+    assert not UsageHook(UsageLedger(broken)).may_spend()
+
+
+async def test_cache_marks_are_removed_for_gemini_only():
+    hook = UsageHook()
+    marked = {"model": "gemini/x", "messages": [{"content": [{"text": "a", "cache_control": {"type": "ephemeral"}}]}]}
+    assert "cache_control" not in str(await hook.async_pre_call_deployment_hook(marked, None))
+    assert await hook.async_pre_call_deployment_hook({**marked, "model": "anthropic/x"}, None) is None
 
 
 def test_env_file_reload(tmp_path, monkeypatch):

@@ -21,7 +21,7 @@ from .settings import Settings
 
 MODELS_PATH = REPO_ROOT / "config" / "models.yaml"
 MODEL_NAME = "chat-default"
-KNOWN_FIELDS = {"key", "link", "free", "models", "params", "max_prompt_tokens"}
+KNOWN_FIELDS = {"title", "key", "link", "free", "models", "params", "max_prompt_tokens"}
 
 
 class ModelsConfigError(ValueError):
@@ -108,6 +108,11 @@ def load_models(path: Path | None = None, settings: Settings | None = None) -> d
     return raw
 
 
+def provider_title(raw: dict, provider: str) -> str:
+    entry = raw["providers"].get(provider) or {}
+    return str(entry.get("title") or provider.replace("_", " ").title())
+
+
 def paid_limits(raw: Mapping) -> PaidLimits:
     values = []
     for name in ("paid_daily_limit_usd", "paid_monthly_limit_usd"):
@@ -187,8 +192,9 @@ def build_plan(raw: dict, env: Mapping[str, str], prices: Mapping | None = None)
         for position, (provider, model, keys, params, largest) in enumerate(ranked) for key in keys
     ]
     if paid and not limits.allow_paid:
-        names = ", ".join(dict.fromkeys(row[0] for _, row in paid))
-        warnings.append(f"paid keys found ({names}) but not used: the spending limit is 0 or the key list is free-only")
+        names = ", ".join(dict.fromkeys(provider_title(raw, row[0]) for _, row in paid))
+        warnings.append(f"there are paid keys ({names}), but they are not used: "
+                        "the spending limit is 0 or the key list allows only free models.")
     return Plan(deployments, limits, warnings, unused, raw)
 
 

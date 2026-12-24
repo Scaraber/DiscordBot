@@ -63,7 +63,7 @@ def _bundled_cli() -> Path:
 
 def check_discord_token(cfg) -> None:
     if not cfg.discord.token:
-        raise PreflightError("DISCORD_TOKEN is not set in .env (needed for discord mode; try --cli meanwhile)")
+        raise PreflightError("there is no Discord token yet. Add it with  run --admin  (or chat here meanwhile: run --cli)")
 
 
 # ------------------------------------------------------------ proxy handling
@@ -81,7 +81,7 @@ async def ensure_proxy(cfg) -> ProxyRunner | None:
     if not cfg.run.auto_start_proxy:
         raise PreflightError(
             f"LiteLLM proxy is not reachable at {base_url}.\n"
-            "  Fix: set run.auto_start_proxy: true, or start it: litellm --config config/models.yaml --host 127.0.0.1"
+            "  Fix: set run.auto_start_proxy: true, or start it: python -m discordbot.proxy"
         )
     if importlib.util.find_spec("litellm") is None:
         raise PreflightError("litellm is not installed.\n  Fix: uv sync   (or: pip install -r requirements.txt)")

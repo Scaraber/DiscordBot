@@ -86,6 +86,8 @@ class SessionManager:
         A closed conversation starts fresh: long ones resend everything with each message."""
         closed = 0
         for handle in list(self._handles.values()):
+            if idle_minutes and handle.lock.locked():
+                continue                              # in use, so not idle
             async with handle.lock:
                 if handle.kernel_session and time.monotonic() - handle.last_used >= idle_minutes * 60:
                     await self._kernel.close(handle.kernel_session)

@@ -1,23 +1,24 @@
 import json
-import os
-import stat
 
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
 from discordbot import config
 from discordbot.admin.server import AdminServer
+from discordbot.keystore import KeyStore
+from discordbot.personas import PersonaStore
 from discordbot.settings import Settings
+from discordbot.skills import SkillStore
 
 KEY = "AIza-test-key-000000001234"
 
 
 @pytest.fixture
-async def page(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, "REPO_ROOT", tmp_path / "repo")
-    (tmp_path / "repo").mkdir()
-    (tmp_path / "repo" / ".env").write_text("# mine\nDISCORD_TOKEN=discord-secret\nGROQ_API_KEY=\nGOOGLE_API_KEY=old-google-key\n")
-    admin = AdminServer(config.UserLimitsConfig())
+async def page(tmp_path):
+    cfg = config.Config()
+    cfg.personas_dir, cfg.skills_dir = tmp_path / "personas", tmp_path / "skills"
+    PersonaStore(cfg.personas_dir).save(cfg.default_persona, "the default", "You are the default.")
+    admin = AdminServer(cfg)
     client = TestClient(TestServer(admin.app))
     await client.start_server()
     admin.port = client.port
@@ -27,7 +28,7 @@ async def page(tmp_path, monkeypatch):
     async def post(path, body=None, **headers):
         base = {"Origin": origin, "X-Session": admin.session or ""}
         merged = {k: v for k, v in {**base, **headers}.items() if v is not None}
-        response = await client.post(path, json=body or {}, headers=merged)
+        response = await client.post(f"/api/{path}", json=body or {}, headers=merged)
         return response.status, await response.json()
     client.call = post
     yield client
@@ -35,104 +36,136 @@ async def page(tmp_path, monkeypatch):
 
 
 async def sign_in(page):
-    status, data = await page.call("/api/login", {"code": page.admin.code})
+    status, data = await page.call("login", {"code": page.admin.code})
     assert status == 200 and data["session"] == page.admin.session
 
 
+async def ok(page, path, **body):
+    status, data = await page.call(path, body)
+    assert status == 200, data
+    return data
+
+
 async def test_nothing_works_without_signing_in(page):
-    paths = [r.resource.canonical for r in page.admin.app.router.routes() if r.method == "POST"]
-    assert len(paths) == 9
+    paths = [r.resource.canonical.removeprefix("/api/") for r in page.admin.app.router.routes() if r.method == "POST"]
+    assert len(paths) == len(page.admin.api.actions) + 2
     for path in paths:
         for session in ("", "wrong", "ü"):
             assert (await page.call(path, {"code": "x"}, **{"X-Session": session.encode().decode("latin-1")}))[0] == 401
-    assert (await page.get("/api/state")).status == 405
+    assert (await page.get("/api/overview")).status == 405
 
 
-async def test_link_works_once_and_guessing_stops_the_page(page):
+async def test_link_works_once_and_guessing_stops_the_app(page):
     code = page.admin.code
     await sign_in(page)
-    assert (await page.call("/api/login", {"code": code}))[0] == 401
-    assert (await page.call("/api/login", {"code": "None"}))[0] == 401
-    assert (await page.call("/api/state"))[0] == 200          # still signed in
+    assert (await page.call("login", {"code": code}))[0] == 401
+    assert (await page.call("login", {"code": "None"}))[0] == 401
+    await ok(page, "overview")                                # still signed in
 
     fresh = page.admin
     fresh.session, fresh.code, fresh.wrong_codes = None, "secret", 0
     for _ in range(5):
-        await page.call("/api/login", {"code": "guess"})
+        await page.call("login", {"code": "guess"})
     assert fresh.stopped.is_set()
 
 
 async def test_other_sites_are_refused(page):
     await sign_in(page)
     for origin in ("https://evil.example", "null", None, f"http://localhost:{page.port}"):
-        assert (await page.call("/api/state", Origin=origin))[0] == 403
+        assert (await page.call("overview", Origin=origin))[0] == 403
     evil = f"evil.example:{page.port}"                        # DNS rebinding
-    assert (await page.call("/api/state", Host=evil, Origin=f"http://{evil}"))[0] == 403
+    assert (await page.call("overview", Host=evil, Origin=f"http://{evil}"))[0] == 403
     assert (await page.get("/", headers={"Host": evil})).status == 403
     tunnel = f"localhost:{page.port}"
-    assert (await page.call("/api/state", Host=tunnel, Origin=f"http://{tunnel}"))[0] == 200
+    assert (await page.call("overview", Host=tunnel, Origin=f"http://{tunnel}"))[0] == 200
 
 
 async def test_pages_forbid_foreign_scripts_and_framing(page):
-    for path in ("/", "/app.js", "/style.css", "/nope"):
+    for path in ("/", "/app.js", "/ui.js", "/views.js", "/style.css", "/logo.svg", "/nope", "/%2e%2e/server.py"):
         response = await page.get(path)
+        assert response.status == (404 if path in ("/nope", "/%2e%2e/server.py") else 200)
         policy = response.headers["Content-Security-Policy"]
         assert "default-src 'none'" in policy and "frame-ancestors 'none'" in policy and "unsafe" not in policy
         assert response.headers["Cache-Control"] == "no-store"
 
 
-async def test_add_switch_and_remove_keys(page):
+async def test_works_before_any_key_exists_and_never_shows_one(page):
     await sign_in(page)
-    private = config.PRIVATE_ENV_FILE
-    status, data = await page.call("/api/keys/add", {"provider": "google", "value": f" {KEY}\n"})
-    assert status == 200
-    text = json.dumps(data)
-    assert KEY not in text and "old-google-key" not in text and "discord-secret" not in text
-    google = next(p for p in data["providers"] if p["name"] == "google")
-    assert [(k["name"], k["end"]) for k in google["keys"]] == [("GOOGLE_API_KEY", "-key"), ("GOOGLE_API_KEY_1", "1234")]
-    if os.name != "nt":
-        assert stat.S_IMODE(private.stat().st_mode) == 0o600
-    lines = private.read_text().splitlines()
-    assert "# mine" in lines and "DISCORD_TOKEN=discord-secret" in lines    # moved over from the project folder
-
-    await page.call("/api/keys/add", {"provider": "groq", "value": "gsk_abcdefgh"})
-    assert private.read_text().count("GROQ_API_KEY") == 1                   # fills the empty line
-    _, data = await page.call("/api/keys/switch", {"name": "GOOGLE_API_KEY", "on": False})
-    assert Settings.load().off_keys == ["GOOGLE_API_KEY"]
-    await page.call("/api/keys/remove", {"name": "GOOGLE_API_KEY"})
-    assert "old-google-key" not in private.read_text() and KEY in private.read_text()
-    assert Settings.load().off_keys == []
+    empty = await ok(page, "overview")
+    assert empty["order"] == [] and not empty["discord_token"] and empty["status"] == {}
+    seen = [await ok(page, "keys/add", prefix="GOOGLE_API_KEY", value=f" {KEY}\n", list=1, label="mine"),
+            await ok(page, "keys/add", prefix="DISCORD_TOKEN", value="discord-token-value")]
+    seen += [await ok(page, name) for name in ("overview", "keys", "spending", "people", "prompt", "chats", "skills")]
+    assert KEY not in json.dumps(seen) and "discord-token-value" not in json.dumps(seen)
+    assert seen[2]["order"][0]["title"] == "Google" and seen[2]["discord_token"]
+    key = seen[0]["keys"][0]
+    assert key["end"] == "1234"
+    await ok(page, "keys/switch", id=key["id"], on=False)
+    assert (await ok(page, "overview"))["order"] == []
+    await ok(page, "keys/remove", id=key["id"])
+    assert set(KeyStore().load()) == {"DISCORD_TOKEN"}
 
 
 async def test_bad_input_changes_nothing(page):
     await sign_in(page)
-    for value in ("", "short", "abcdefgh\nDISCORD_TOKEN=x", "abc defgh", "${DISCORD_TOKEN}", "a" * 501, "old-google-key"):
-        assert (await page.call("/api/keys/add", {"provider": "google", "value": value}))[0] == 400
-    assert (await page.call("/api/keys/add", {"provider": "nope", "value": KEY}))[0] == 400
-    for name in ("DISCORD_TOKEN", "PATH", "GROQ_API_KEY_9", "", None):
-        assert (await page.call("/api/keys/remove", {"name": name}))[0] == 400
-        assert (await page.call("/api/keys/switch", {"name": name, "on": False}))[0] == 400
+    for body in ({"prefix": "NOPE", "value": KEY, "list": 1}, {"prefix": "GOOGLE_API_KEY", "value": KEY},
+                 {"prefix": "GOOGLE_API_KEY", "value": 5, "list": 1}, {"prefix": "PATH", "value": KEY, "list": 1}):
+        assert (await page.call("keys/add", body))[0] == 400
     for bad in (-1, "5", None, True, 1e9):
-        assert (await page.call("/api/spending", {"daily": bad, "monthly": 1}))[0] == 400
-        assert (await page.call("/api/people", {"messages": bad, "window_hours": 5, "weekly_messages": 5}))[0] == 400
-    assert not config.PRIVATE_ENV_FILE.exists() and Settings.load() == Settings()
+        assert (await page.call("spending/save", {"daily": bad, "monthly": 1}))[0] == 400
+        assert (await page.call("people/save", {"messages": bad, "window_hours": 5, "weekly_messages": 5}))[0] == 400
+        assert (await page.call("keys/remove", {"id": bad}))[0] == 400
+    for name in ("../../etc", "/etc/passwd", "..", "", None, 5):
+        for path in ("personas/open", "personas/remove", "personas/default", "skills/open"):
+            assert (await page.call(path, {"name": name}))[0] == 400
+        for change in ("approve", "reject", "off", "live"):
+            assert (await page.call("skills/change", {"name": name, "change": change}))[0] == 400
+    assert KeyStore().keys() == [] and Settings.load() == Settings()
 
 
-async def test_limits_and_reset(page):
+async def test_a_free_only_list_keeps_the_saved_spending_limit(page):
     await sign_in(page)
-    _, data = await page.call("/api/spending", {"daily": 0.25, "monthly": 3})
-    assert data["spending"] == {"daily": 0.25, "monthly": 3, "today": 0, "month": 0}
-    page.admin.limiter.start("42", "<b>Nemo</b>")
-    _, data = await page.call("/api/people", {"enabled": True, "messages": 10, "window_hours": 2, "weekly_messages": 50})
-    assert data["people"]["messages"] == 10 and data["people"]["list"][0]["name"] == "<b>Nemo</b>"
-    assert (await page.call("/api/people/reset"))[0] == 400
-    _, data = await page.call("/api/people/reset", {"id": "42"})
-    assert data["people"]["list"] == []
+    await ok(page, "spending/save", daily=0.25, monthly=3)
+    await ok(page, "lists/edit", id=1, name="Main", mode="free_only")
+    spending = await ok(page, "spending")
+    assert spending["free_only"] and (spending["daily"], spending["monthly"]) == (0.25, 3)
+
+
+async def test_personalities_and_prompt(page):
+    await sign_in(page)
+    new = {"name": "Grumpy Wizard", "description": "sighs", "prompt": "You sigh.", "new": True}
+    assert (await ok(page, "personas/save", **new))["name"] == "grumpy-wizard"
+    assert (await page.call("personas/save", new))[0] == 400                    # would overwrite
+    await ok(page, "personas/save", **{**new, "new": False, "name": "grumpy-wizard", "prompt": "You sigh loudly."})
+    await ok(page, "personas/default", name="grumpy-wizard")
+    assert (await page.call("personas/remove", {"name": "grumpy-wizard"}))[0] == 400     # the default stays
+    shown = await ok(page, "prompt/save", house_rules="No spoilers.", max_reply_chars=300)
+    text = "".join(p["text"] for p in shown["parts"])
+    assert shown["name"] == "grumpy-wizard" and "You sigh loudly." in text and "No spoilers." in text and "300" in text
+    assert [v["prompt"] for v in (await ok(page, "personas/open", name="grumpy-wizard"))["versions"]] == ["You sigh."]
+
+
+async def test_skills_need_the_owner(page):
+    await sign_in(page)
+    skills: SkillStore = page.admin.api.skills
+    skills.create_pending("chess", "openings", "Name the opening.")
+    assert "Name the opening." in (await ok(page, "skills/open", name="chess"))["text"]
+    assert await ok(page, "skills/change", name="chess", change="approve") == {"live": ["chess"], "pending": []}
+    assert await ok(page, "skills/change", name="chess", change="off") == {"live": [], "pending": ["chess"]}
+
+
+async def test_people_limits_and_reset(page):
+    await sign_in(page)
+    page.admin.api.limiter.start("42", "<b>Nemo</b>")
+    people = await ok(page, "people/save", enabled=True, messages=10, window_hours=2, weekly_messages=50)
+    assert people["messages"] == 10 and people["list"][0]["name"] == "<b>Nemo</b>"
+    assert (await page.call("people/reset"))[0] == 400
+    assert (await ok(page, "people/reset", id="42"))["list"] == []
 
 
 async def test_locking_ends_the_session(page):
     await sign_in(page)
     session = page.admin.session
-    await page.call("/api/lock")
+    await page.call("lock")
     assert page.admin.stopped.is_set()
-    assert (await page.call("/api/state", **{"X-Session": session}))[0] == 401
+    assert (await page.call("overview", **{"X-Session": session}))[0] == 401

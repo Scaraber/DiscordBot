@@ -42,12 +42,12 @@ export function ask(title, text, yes) {
 export const money = (usd) => "$" + (usd === 0 || usd >= 0.1 ? usd.toFixed(2) : usd.toFixed(4));
 export const count = (n) => Math.round(n).toLocaleString("en-US");
 export const plural = (n, one, many = one + "s") => `${count(n)} ${n === 1 ? one : many}`;
-export const nice = (name) => { const s = name.replace(/[_-]+/g, " "); return s.charAt(0).toUpperCase() + s.slice(1); };
-export const shortModel = (model) => model.split("/").pop();
+export const nice = (name) => name.replace(/[_-]+/g, " ").replace(/(^| )\S/g, (c) => c.toUpperCase());
+export const shortModel = (model) => { const s = model.split("/").pop(); return s === "free" ? "any free model" : s; };
 
 export function when(ts) {
   const date = new Date(ts * 1000), now = new Date();
-  const time = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const time = date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   if (date.toDateString() === now.toDateString()) return time;
   const days = Math.abs(date - now) / 86400000;
   return date.toLocaleDateString([], days < 6 ? { weekday: "short" } : { day: "numeric", month: "short" }) + ", " + time;
@@ -97,7 +97,8 @@ export function mask(name, size = 32) {
 }
 
 export function barChart(days) {
-  const width = 700, height = 176, left = 30, bottom = 24, top = 8;
+  const narrow = innerWidth < 640, every = narrow ? 4 : 3;
+  const width = narrow ? 360 : 800, height = 176, left = 30, bottom = 24, top = 8;
   const most = Math.max(...days.map((d) => d.messages));
   const step = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find((s) => most <= s * 4) || Math.ceil(most / 4);
   const max = Math.max(step * Math.ceil(most / step), step * 2);
@@ -114,7 +115,7 @@ export function barChart(days) {
   days.forEach((d, i) => {
     const x = left + slot * i + (slot - bar) / 2, h = y(0) - y(d.messages), r = Math.min(4, h);
     if (h) art.append(svg("path", { class: "bar", d: `M${x} ${y(0)}v${-(h - r)}q0 ${-r} ${r} ${-r}h${bar - 2 * r}q${r} 0 ${r} ${r}v${h - r}z` }));
-    if (i % 3 === (days.length - 1) % 3) {
+    if (i % every === (days.length - 1) % every) {
       const text = svg("text", { x: x + bar / 2, y: height - 4, "text-anchor": "middle" });
       text.textContent = label(d);
       art.append(text);

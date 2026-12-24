@@ -12,7 +12,7 @@ import logging
 
 import discord
 
-from ..envelope import Attachment, ContextMessage, MessageEnvelope
+from ..envelope import DISCORD_CAN, Attachment, ContextMessage, MessageEnvelope
 
 log = logging.getLogger(__name__)
 
@@ -82,8 +82,8 @@ async def build_envelope(message: discord.Message, cfg) -> MessageEnvelope:
         reply_chain=chain,
         recent_messages=recent,
         conversation_name=(f"Direct message, {message.author.display_name}" if message.guild is None
-                           else f"#{message.channel.name}, {message.guild.name}"),
-        capabilities=("text", "poll", "image", "reaction", "mention", "thread"),
+                           else f"#{getattr(message.channel, 'name', 'channel')}, {getattr(message.guild, 'name', 'server')}"),
+        capabilities=DISCORD_CAN,
     )
 
 

@@ -7,6 +7,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+# What a reply can contain on Discord. The admin app shows the prompt with these.
+DISCORD_CAN = ("text", "poll", "image", "reaction", "mention", "thread")
+
 
 @dataclass
 class Attachment:

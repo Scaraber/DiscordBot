@@ -7,7 +7,7 @@ const ICONS = {
   personalities: "M4 4h16v8c0 5-3.500 8-8 8s-8-3-8-8zM8 10h2M14 10h2M9 14c2 2 4 2 6 0",
   prompt: "M6 3h9l4 4v14H6zM9 11h7M9 15h7",
   skills: "M12 3l2.600 5.600L20.500 9.300l-4.300 4.100 1.100 6L12 16.500 6.700 19.400l1.100-6L3.500 9.300l5.900-.7z",
-  keys: "M14.500 9.500a4 4 0 1 0-3.600 4L13 15.500h2v2h2v2h3v-3.500zM9.500 9.500v.01",
+  keys: "M8 19a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM10.800 12.200L19 4M16 7l3 3M13.500 9.500l2 2",
   spending: "M3 6h18v12H3zM12 9.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5zM6 9v.01M18 15v.01",
   people: "M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM2.500 20c0-4 3-6 6.500-6s6.500 2 6.500 6M16 4.500a3.500 3.500 0 0 1 0 6.500M18 14.500c2.200.8 3.500 2.700 3.500 5.500",
 };
@@ -82,11 +82,11 @@ async function route() {
 export async function render(background = false) {
   const [name, ...rest] = (location.hash.slice(2) || "overview").split("/");
   const view = views[name] ? name : "overview";
-  const argument = rest.length ? decodeURIComponent(rest.join("/")) : "";
   const turn = background ? shown : ++shown;
   clearTimeout(timer);
   if (!background) guard.dirty = null;
   try {
+    const argument = decodeURIComponent(rest.join("/"));
     const page = await views[view]({ argument, background });
     if (turn !== shown || !session) return;
     if (page.status) foot(page.status);
