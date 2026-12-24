@@ -7,6 +7,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+# What a reply can contain on Discord. The admin app shows the prompt with these.
+DISCORD_CAN = ("text", "poll", "image", "reaction", "mention", "thread")
+
 
 @dataclass
 class Attachment:
@@ -51,3 +54,4 @@ class MessageEnvelope:
     reply_chain: list[ContextMessage] = field(default_factory=list)     # oldest → newest
     recent_messages: list[ContextMessage] = field(default_factory=list) # oldest → newest
     capabilities: tuple[str, ...] = ("text",)
+    conversation_name: str = ""       # for people, e.g. "#general, My Server"

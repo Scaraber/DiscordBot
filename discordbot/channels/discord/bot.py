@@ -1,7 +1,7 @@
 """Discord adapter: platform events -> envelope -> orchestrator -> render.
 
 Triggers (each toggleable in config.yaml): @mention, reply to the bot, DM.
-Slash commands: /persona, /skills, /health.
+Slash commands: /persona, /skills, /usage, /health.
 Required intents in the developer portal: message content, server members.
 """
 from __future__ import annotations
@@ -12,6 +12,7 @@ from typing import Literal
 import discord
 from discord import app_commands
 
+from ...limits import status_message
 from ...orchestrator.core import Orchestrator
 from . import context as ctx
 from .renderer import render
@@ -39,6 +40,7 @@ class DiscordAdapter(discord.Client):
         await self.tree.sync()
 
     async def on_ready(self) -> None:
+        self.orchestrator.about = {"name": self.user.display_name, "servers": len(self.guilds)}
         log.info("discord ready as %s (%d guilds)", self.user, len(self.guilds))
 
     async def on_message(self, message: discord.Message) -> None:
@@ -132,6 +134,13 @@ class DiscordAdapter(discord.Client):
                 f"live: {', '.join(store.list_live()) or '(none)'}\n"
                 f"pending: {', '.join(store.list_pending()) or '(none)'}\n"
                 f"approve with: /skills approve <name>", ephemeral=True)
+
+        @self.tree.command(name="usage", description="How many messages you have left")
+        async def usage(interaction: discord.Interaction) -> None:
+            limiter = self.orchestrator.limiter
+            text = (status_message(limiter.config(), limiter.status(str(interaction.user.id)))
+                    if limiter else "There are no message limits right now.")
+            await interaction.response.send_message(text, ephemeral=True)
 
         @self.tree.command(name="health", description="Bot status")
         async def health(interaction: discord.Interaction) -> None:

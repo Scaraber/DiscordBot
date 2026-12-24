@@ -58,11 +58,15 @@ idna==3.22
 importlib-metadata==8.9.0
 inquirerpy==0.3.4
 isodate==0.7.2
+jaraco-classes==3.4.0 ; sys_platform != 'linux'
+jaraco-context==6.1.2 ; sys_platform != 'linux'
+jaraco-functools==4.6.0 ; sys_platform != 'linux'
 jinja2==3.1.6
 jiter==0.21.0
 jmespath==1.1.0
 jsonschema==4.26.0
 jsonschema-specifications==2025.9.1
+keyring==25.7.0 ; sys_platform != 'linux'
 ldap3==2.9.1
 litellm==1.115.0
 litellm-enterprise==0.1.96
@@ -76,6 +80,7 @@ mcp==2.4.1
 mcp-types==2.4.1
 mdurl==0.1.2
 meteorjson==3.13.0
+more-itertools==11.2.1 ; sys_platform != 'linux'
 msal==1.40.0
 msal-extensions==1.3.1
 multidict==7.3.0
@@ -119,6 +124,7 @@ python-dateutil==4.0.0
 python-dotenv==1.2.4
 python-multipart==0.0.37
 pywin32==312 ; sys_platform == 'win32'
+pywin32-ctypes==0.2.3 ; sys_platform == 'win32'
 pyyaml==6.0.5
 redis==8.2.1
 referencing==0.37.0

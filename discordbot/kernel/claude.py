@@ -33,6 +33,9 @@ ToolsFactory = Callable[[str], list]
 # Built-ins needed for SKILL.md support; everything else comes from our own tools.
 SKILL_TOOLS = ("Skill", "Read")
 
+# The only keys the runtime may see (used when it talks to Anthropic directly).
+RUNTIME_KEYS = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
+
 RUNTIME_ENV = {
     # Our tools must be in the prompt: deferred loading ("tool search") relies on
     # an Anthropic-only API feature that other providers behind LiteLLM lack.
@@ -42,7 +45,7 @@ RUNTIME_ENV = {
     "CLAUDE_CODE_DISABLE_BUNDLED_SKILLS": "1",      # coding skills; only ours are wanted
     "CLAUDE_CODE_DISABLE_TERMINAL_TITLE": "1",      # saves one model call per session
     "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
-    "CLAUDE_CODE_MAX_RETRIES": "2",                 # the proxy already retries; answer within seconds
+    "CLAUDE_CODE_MAX_RETRIES": "0",                 # the proxy already tried every key; answer now
     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
 }
 
@@ -84,7 +87,7 @@ class ClaudeAgentSdkKernel:
         from claude_agent_sdk import ClaudeAgentOptions, HookMatcher, create_sdk_mcp_server
 
         # The subprocess inherits our environment: blank the keys it has no use for.
-        env = {name: "" for name in secret_env_names() if not name.startswith("ANTHROPIC_")}
+        env = {name: "" for name in secret_env_names() if name not in RUNTIME_KEYS}
         env.update(RUNTIME_ENV)
         if self._cfg.base_url:
             env["ANTHROPIC_BASE_URL"] = self._cfg.base_url
@@ -165,7 +168,6 @@ class ClaudeAgentSdkKernel:
                     yield KernelEvent(
                         "done",
                         data={
-                            "cost_usd": message.total_cost_usd,
                             "usage": message.usage,
                             "num_turns": message.num_turns,
                             "is_error": message.is_error,

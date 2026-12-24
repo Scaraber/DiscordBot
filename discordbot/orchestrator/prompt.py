@@ -75,25 +75,39 @@ explicitly asks for detail — and even then, stay tight.
 """
 
 
+def prompt_parts(
+    persona_prompt: str,
+    channel: str,
+    capabilities: tuple[str, ...],
+    max_reply_chars: int = 0,
+    house_rules: str = "",
+) -> list[tuple[str, str]]:
+    """(what it is, text) in the order the model reads them. The admin app shows these."""
+    parts = [
+        ("Personality", "---------- PERSONALITY START ----------\n"
+                        f"{persona_prompt.strip()}\n"
+                        "---------- PERSONALITY END ----------\n"),
+        ("How to behave in a chat", FRAMING.format(channel=channel)),
+        ("Looking up older messages", CONTEXT_TOOLS_GUIDE),
+        ("Skills and web search", SKILLS_GUIDE),
+        ("Changing personality", PERSONA_TOOLS_GUIDE),
+        ("Polls, reactions and threads", ACTION_GUIDE.format(capabilities=", ".join(capabilities))),
+    ]
+    if max_reply_chars > 0:
+        parts.append(("Reply length", LENGTH_RULE.format(max_chars=max_reply_chars)))
+    if house_rules.strip():
+        parts.append(("House rules", f"\n## House rules from the bot's owner\n{house_rules.strip()}\n"))
+    return parts
+
+
 def build_system_prompt(
     persona_prompt: str,
     channel: str,
     capabilities: tuple[str, ...],
     max_reply_chars: int = 0,
+    house_rules: str = "",
 ) -> str:
-    parts = [
-        "---------- PERSONALITY START ----------\n"
-        f"{persona_prompt.strip()}\n"
-        "---------- PERSONALITY END ----------\n",
-        FRAMING.format(channel=channel),
-        CONTEXT_TOOLS_GUIDE,
-        SKILLS_GUIDE,
-        PERSONA_TOOLS_GUIDE,
-        ACTION_GUIDE.format(capabilities=", ".join(capabilities)),
-    ]
-    if max_reply_chars > 0:
-        parts.append(LENGTH_RULE.format(max_chars=max_reply_chars))
-    return "".join(parts)
+    return "".join(text for _, text in prompt_parts(persona_prompt, channel, capabilities, max_reply_chars, house_rules))
 
 
 def build_user_prompt(env: MessageEnvelope) -> str:

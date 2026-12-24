@@ -21,6 +21,7 @@ class ConversationHandle:
     kernel_session: KernelSession | None = None
     persona_name: str | None = None            # per-conversation persona override
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    last_used: float = 0.0
 
 
 class RateLimiter:
@@ -63,6 +64,7 @@ class SessionManager:
         if ks is None:
             ks = await self._kernel.open_session(handle.conversation_id, system_prompt)
             handle.kernel_session = ks
+        handle.last_used = time.monotonic()
         return ks
 
     def set_persona(self, conversation_id: str, persona_name: str) -> None:
@@ -78,6 +80,24 @@ class SessionManager:
                 handle.kernel_session = None
                 closed += 1
         return closed
+
+    async def close_when_idle(self, idle_minutes: float = 0) -> int:
+        """Close sessions that had no message for this long, waiting for running turns.
+        A closed conversation starts fresh: long ones resend everything with each message."""
+        closed = 0
+        for handle in list(self._handles.values()):
+            if idle_minutes and handle.lock.locked():
+                continue                              # in use, so not idle
+            async with handle.lock:
+                if handle.kernel_session and time.monotonic() - handle.last_used >= idle_minutes * 60:
+                    await self._kernel.close(handle.kernel_session)
+                    handle.kernel_session = None
+                    closed += 1
+        return closed
+
+    @property
+    def busy(self) -> bool:
+        return any(h.lock.locked() for h in self._handles.values())
 
     @property
     def active_count(self) -> int:

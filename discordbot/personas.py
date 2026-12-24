@@ -59,16 +59,42 @@ class PersonaStore:
             path=path,
         )
 
+    def versions(self, name: str) -> list[tuple[int, Persona]]:
+        """Earlier versions, newest first."""
+        found = []
+        for path in (self.dir / name).glob("PERSONA.md.v*"):
+            number = path.name.rsplit(".v", 1)[1]
+            if number.isdigit():
+                found.append((int(number), self._parse(name, path)))
+        return sorted(found, key=lambda item: -item[0])
+
     # ----------------------------------------------------------------- writes
+    def remove(self, name: str) -> bool:
+        """Take it off the list. The text stays in the folder as an old version."""
+        if name not in self.list_names():
+            return False
+        folder = self.dir / name
+        (folder / "PERSONA.md").rename(folder / f"PERSONA.md.v{self._next_version(folder)}")
+        log.info("persona removed: %s", name)
+        return True
+
+    @staticmethod
+    def clean_name(name: str) -> str:
+        return re.sub(r"[^a-z0-9_-]", "-", name.lower()).strip("-") or "unnamed"
+
+    @staticmethod
+    def _next_version(folder: Path) -> int:
+        numbers = [p.name.rsplit(".v", 1)[1] for p in folder.glob("PERSONA.md.v*")]
+        return max((int(n) for n in numbers if n.isdigit()), default=0) + 1
+
     def save(self, name: str, description: str, prompt: str) -> Persona:
         """Create or update; previous version is kept as PERSONA.md.vN."""
-        safe = re.sub(r"[^a-z0-9_-]", "-", name.lower()).strip("-") or "unnamed"
+        safe = self.clean_name(name)
         folder = self.dir / safe
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / "PERSONA.md"
         if path.exists():
-            versions = list(folder.glob("PERSONA.md.v*"))
-            path.rename(folder / f"PERSONA.md.v{len(versions) + 1}")
+            path.rename(folder / f"PERSONA.md.v{self._next_version(folder)}")
         frontmatter = yaml.safe_dump({"name": safe, "description": description}).strip()
         path.write_text(f"---\n{frontmatter}\n---\n\n{prompt.strip()}\n", encoding="utf-8")
         log.info("persona saved: %s", safe)

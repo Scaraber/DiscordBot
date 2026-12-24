@@ -4,7 +4,7 @@ Builds the same MessageEnvelope as Discord and gets the same typed actions
 back. capabilities=("text",), so polls and images degrade to plain text.
 
 Slash commands are parsed from the message stream, same as any channel:
-  /personas   /persona <name>   /health   /quit
+  /personas   /persona <name>   /usage   /health   /quit
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ CONVERSATION_ID = "cli:local"
 BANNER = """\
 ─────────────────────────────────────────────
  discordbot — terminal
- /personas · /persona <name> · /skills · /health · /quit
+ /personas · /persona <name> · /skills · /usage · /health · /quit
 ─────────────────────────────────────────────"""
 
 
@@ -39,6 +39,7 @@ class TerminalAdapter:
             content=content,
             recent_messages=self.history[-self.cfg.discord.context_depth:],
             capabilities=("text",),
+            conversation_name="Terminal",
         )
 
     def _remember(self, author: str, author_id: str, content: str, is_bot: bool) -> None:
@@ -77,6 +78,11 @@ class TerminalAdapter:
                 print(f"live: {', '.join(store.list_live()) or '(none)'}")
                 print(f"pending: {', '.join(store.list_pending()) or '(none)'}")
                 print("approve with: /skills approve <name>")
+            return True
+        if cmd == "/usage":
+            from ..models import load_models, paid_limits
+            from ..usage import UsageLedger, report
+            print(report(UsageLedger(), paid_limits(load_models())))
             return True
         if cmd == "/health":
             print(

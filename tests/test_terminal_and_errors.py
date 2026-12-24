@@ -48,35 +48,27 @@ async def test_cli_commands(tmp_path, capsys):
 def test_humanize_known_failures():
     assert "claude-agent-sdk" in humanize("CLINotFoundError: Claude Code not found")
     assert "rejected" in humanize("AuthenticationError: 401 invalid_api_key")
-    assert "rate-limited" in humanize("RateLimitError: 429 quota exceeded")
+    assert "free quota" in humanize("RateLimitError: 429 quota exceeded")
     assert "proxy" in humanize("ClientConnectorError: connection refused localhost:4000")
-    assert "model_name" in humanize("NotFoundError: model_not_found chat-defualt")
+    assert "kernel.model" in humanize("NotFoundError: model_not_found chat-defualt")
     assert "Unexpected failure" in humanize("some exotic explosion")
 
 
-def test_preflight_env_scan(tmp_path, monkeypatch):
-    from discordbot.config import KernelConfig
-    from discordbot.preflight import PreflightError, check_env_keys
+def test_preflight_needs_a_usable_model(monkeypatch):
+    from discordbot.models import load_models
+    from discordbot.preflight import PreflightError, check_models
 
-    models = tmp_path / "models.yaml"
-    models.write_text(
-        "model_list:\n"
-        "  - litellm_params:\n"
-        "      api_key: os.environ/SOME_MISSING_KEY\n"
-        "# commented: os.environ/IGNORED_KEY\n"
-        "general_settings:\n"
-        "  master_key: os.environ/LITELLM_MASTER_KEY\n"
-    )
-    kcfg = KernelConfig()
-    monkeypatch.delenv("LITELLM_MASTER_KEY", raising=False)
-    monkeypatch.delenv("SOME_MISSING_KEY", raising=False)
-    with pytest.raises(PreflightError):          # master key missing = fatal
-        check_env_keys(models, kcfg)
-
-    monkeypatch.setenv("LITELLM_MASTER_KEY", "sk-test")
-    warnings = check_env_keys(models, kcfg)      # provider key missing = warning
-    assert any("SOME_MISSING_KEY" in w for w in warnings)
-    assert not any("IGNORED_KEY" in w for w in warnings)
+    for entry in load_models()["providers"].values():
+        monkeypatch.delenv(entry["key"], raising=False)
+        monkeypatch.delenv(entry["key"] + "_1", raising=False)
+        monkeypatch.delenv(entry["key"] + "_2", raising=False)
+    with pytest.raises(PreflightError, match="no AI key"):
+        check_models()
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "paid-key")          # paid use is off by default
+    with pytest.raises(PreflightError, match="spending limit is 0"):
+        check_models()
+    monkeypatch.setenv("GOOGLE_API_KEY_1", "free-key")
+    assert any("Anthropic" in w for w in check_models())
 
 
 async def test_mock_mode_needs_no_keys(monkeypatch):
