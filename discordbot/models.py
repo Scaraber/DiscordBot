@@ -88,7 +88,7 @@ class Plan:
 
 
 def load_models(path: Path | None = None, settings: Settings | None = None) -> dict:
-    """models.yaml with the choices from the admin page applied on top."""
+    """models.yaml with the choices from the admin app applied on top."""
     path = path or MODELS_PATH
     if not path.exists():
         raise ModelsConfigError(f"missing {path}")

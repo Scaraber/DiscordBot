@@ -27,6 +27,7 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from . import config
+from .settings import open_private_db, write_private
 
 CREDENTIAL = "discord-bot-master"
 SHARED = ("DISCORD_TOKEN", "TAVILY_API_KEY")          # one of each, used with every list
@@ -102,7 +103,6 @@ def _create_master() -> str:
         import keyring
         keyring.set_password("discord-bot", "master", value)
     else:
-        from .settings import write_private
         write_private(_desktop_file(), value + "\n")
     return value
 
@@ -117,11 +117,7 @@ class KeyStore:
         return self.path.exists()
 
     def _connect(self) -> sqlite3.Connection:
-        if not self.path.exists():
-            self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-            os.close(os.open(self.path, os.O_CREAT | os.O_WRONLY, 0o600))
-        db = sqlite3.connect(self.path, timeout=5)
-        db.execute("PRAGMA secure_delete = ON")       # removed keys are overwritten, not just unlinked
+        db = open_private_db(self.path)
         db.executescript(_SCHEMA)
         return db
 
@@ -255,7 +251,6 @@ class KeyStore:
         """Take the known keys out of the .env file and save them here. A line is
         only removed after its key was saved and read back."""
         from .models import find_keys
-        from .settings import write_private
 
         path = config.env_file()
         env = config.read_env_file()

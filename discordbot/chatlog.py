@@ -10,7 +10,7 @@ import time
 from contextlib import closing
 from pathlib import Path
 
-from .settings import RUNTIME_DIR
+from .settings import RUNTIME_DIR, open_private_db
 
 CHATS_DB = RUNTIME_DIR / "chats.db"
 
@@ -28,10 +28,8 @@ class ChatLog:
         self.path = path or CHATS_DB
 
     def _connect(self) -> sqlite3.Connection:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        db = sqlite3.connect(self.path, timeout=5)
+        db = open_private_db(self.path)
         db.row_factory = sqlite3.Row
-        db.execute("PRAGMA secure_delete = ON")
         db.executescript(_SCHEMA)
         return db
 

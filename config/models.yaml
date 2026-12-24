@@ -1,12 +1,12 @@
 # Which AI providers the bot may use, and in what order.
 #
-# To add a key: use the admin page (run --admin). Or put it in .env under the name
+# To add a key: use the admin app (run --admin). Or put it in .env under the name
 # in `key`, numbered if there are several (GROQ_API_KEY_1, GROQ_API_KEY_2, ...).
 # Entries without a key are skipped.
 #
 # Order: free entries first, top to bottom. When one is out of quota or down, the
 # next is tried within the same request. Paid entries come last, cheapest first,
-# and only while paid spending is below these limits (the admin page overrides them):
+# and only while paid spending is below these limits (the admin app overrides them):
 
 paid_daily_limit_usd: 0      # 0 = never spend money. Try 0.25 to allow 25 cents a day.
 paid_monthly_limit_usd: 5    # never more than this in a calendar month

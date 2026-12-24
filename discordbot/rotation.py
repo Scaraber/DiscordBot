@@ -8,7 +8,7 @@ will last, so that a used-up quota or a rejected key is not tried again and agai
   rejected     an hour at a time
   down         a minute (the provider has a problem)
 
-Stored in usage.db, so it survives restarts and the admin page can show it.
+Stored in usage.db, so it survives restarts and the admin app can show it.
 """
 from __future__ import annotations
 

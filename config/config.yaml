@@ -36,7 +36,7 @@ rate_limit:
   user_messages: 6           # per-user burst cap
   per_seconds: 60            # ...within this window
 
-user_limits:                 # fair use per Discord account; the admin page overrides these
+user_limits:                 # fair use per Discord account; the admin app overrides these
   enabled: true
   messages: 30               # per window. A heavy message (long chat, web search) counts as up to 10
   window_hours: 5            # starts with a person's first message, then refills completely

@@ -1,4 +1,6 @@
 import asyncio
+import os
+import stat
 
 from discordbot.chatlog import ChatLog
 from discordbot.personas import PersonaStore
@@ -27,6 +29,9 @@ async def test_turns_are_kept_only_as_long_as_wanted(tmp_path):
 
 def test_pages_and_deleting(tmp_path):
     chats = ChatLog()
+    chats.conversations()
+    if os.name != "nt":
+        assert stat.S_IMODE(chats.path.stat().st_mode) == 0o600
     for n in range(5):
         chats.add(conversation="a", title="#a", user_id="1", user_name="N", text=str(n), persona="p", reply="", ok=True, keep_days=9)
     chats.add(conversation="b", title="#b", user_id="1", user_name="N", text="x", persona="p", reply="", ok=True, keep_days=9)
