@@ -63,7 +63,7 @@ import_keys() {
 }
 
 admin() {
-    grep -q -- '"--admin"' "$APP/src/main.py" || die "this version of the bot has no admin page yet"
+    grep -q -- '"--admin"' "$APP/discordbot/main.py" || die "this version of the bot has no admin page yet"
     trap 'systemctl stop discordbot-admin; systemctl start discordbot' EXIT
     trap 'exit 0' INT TERM HUP
     systemctl stop discordbot-admin
@@ -116,7 +116,7 @@ restore() {
     [[ -f $file ]] || die "no such file: $file"
     write_as_bot "$copy" < "$file"
     systemctl stop discordbot discordbot-admin
-    as_bot -m src.backup restore "$copy" || result=$?
+    as_bot -m discordbot.backup restore "$copy" || result=$?
     rm -f "$copy"
     systemctl start discordbot
     return "$result"

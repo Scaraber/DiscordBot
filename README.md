@@ -6,8 +6,7 @@ rotating API keys across providers (Gemini, DeepSeek, Qwen, Claude, Ollama, ...)
 
 Talks on **Discord** and in your **terminal**; creates and hot-swaps its own
 personas; pulls channel history on demand; degrades polls/images gracefully
-per channel. Full design: [ARCHITECTURE.md](ARCHITECTURE.md) · diagram:
-[architecture.svg](architecture.svg) · code guide: [src/README.md](src/README.md)
+per channel. How it works: [docs/architecture.md](docs/architecture.md)
 
 ## Quick start
 
@@ -41,10 +40,10 @@ Run (proxy auto-starts):
 .\run --cli                  # chat in the terminal (with uv, installs what is missing first)
 .\run --discord              # Discord bot
 .\run --cli --kernel mock    # offline smoke test, needs nothing
-make test                     # test suite
+uv run pytest                # test suite
 ```
 
-Back up personas, skills and usage records: `uv run python -m src.backup create`
+Back up personas, skills and usage records: `uv run python -m discordbot.backup create`
 (restore with `... restore FILE`, bot stopped). Keys are not included.
 
 ## Run it all day for free
@@ -58,4 +57,4 @@ Update libraries: `uv lock --upgrade`, then
 `uv export --no-dev --no-hashes --no-annotate --no-header -o requirements.txt`.
 
 Config: `config/config.yaml` (behavior) · `config/models.yaml` (models & key rotation)
-Data: `data/personas/` · `data/skills/` — plain files, git-friendly.
+Data: `data/personas/` · `data/skillpack/` (plain files) · Code: `discordbot/`

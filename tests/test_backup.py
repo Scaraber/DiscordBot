@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from src.backup import create, restore
+from discordbot.backup import create, restore
 
 
 def make_data(root: Path) -> Path:

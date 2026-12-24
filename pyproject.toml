@@ -13,7 +13,6 @@ dependencies = [
     "python-dotenv>=1.2",
     "PyYAML>=6.0.5",
 ]
-# later phase, when services/memory/mem0_backend.py lands: mem0ai, chromadb
 
 [dependency-groups]
 dev = [
@@ -23,7 +22,7 @@ dev = [
 ]
 
 [tool.uv]
-package = false                    # an app run with `python -m src.main`, not a library
+package = false                    # an app run with `python -m discordbot`, not a library
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

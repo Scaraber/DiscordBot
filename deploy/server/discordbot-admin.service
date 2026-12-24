@@ -5,7 +5,7 @@ Description=Discord AI bot: private admin page
 
 [Service]
 LoadCredential=discord-bot-master:/etc/discord-bot/master.key
-ExecStart=/opt/discordbot/.venv/bin/python -m src.main --admin
+ExecStart=/opt/discordbot/.venv/bin/python -m discordbot --admin
 KillSignal=SIGINT
 KillMode=mixed
 TimeoutStopSec=15

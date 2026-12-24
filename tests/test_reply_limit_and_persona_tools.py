@@ -1,16 +1,13 @@
-import pytest
 
-from src.bus import EventBus
-from src.config import Config
-from src.gateway.envelope import MessageEnvelope
-from src.kernel.mock_adapter import MockKernel
-from src.orchestrator.actions import SayAction
-from src.orchestrator.context_builder import build_system_prompt
-from src.orchestrator.core import Orchestrator
-from src.services.memory.provider import NullMemory
-from src.services.personas.store import PersonaStore
-from src.services.personas.tools import build_persona_tools
-from src.sessions.manager import SessionManager
+from discordbot.channels.envelope import MessageEnvelope
+from discordbot.config import Config
+from discordbot.kernel.mock import MockKernel
+from discordbot.orchestrator.actions import SayAction
+from discordbot.orchestrator.core import Orchestrator
+from discordbot.orchestrator.prompt import build_system_prompt
+from discordbot.personas import PersonaStore
+from discordbot.sessions import SessionManager
+from discordbot.tools.personas import build_persona_tools
 
 
 def make_orch(tmp_path, reply_template="[mock] {prompt}"):
@@ -18,7 +15,7 @@ def make_orch(tmp_path, reply_template="[mock] {prompt}"):
     cfg.personas_dir = tmp_path / "personas"
     kernel = MockKernel(reply_template)
     sessions = SessionManager(kernel, cfg)
-    orch = Orchestrator(kernel, sessions, PersonaStore(cfg.personas_dir), NullMemory(), EventBus(), cfg)
+    orch = Orchestrator(kernel, sessions, PersonaStore(cfg.personas_dir), cfg)
     return orch
 
 
@@ -30,7 +27,6 @@ def env(content="hi"):
 
 
 # ------------------------------------------------------------- reply limit
-@pytest.mark.asyncio
 async def test_long_reply_is_hard_cut(tmp_path):
     long_reply = "This is a sentence. " * 100          # ~2000 chars
     orch = make_orch(tmp_path, reply_template=long_reply)
@@ -43,7 +39,6 @@ async def test_long_reply_is_hard_cut(tmp_path):
     assert ". " not in actions[0].text[-10:-4]         # cut at a sentence boundary
 
 
-@pytest.mark.asyncio
 async def test_short_reply_untouched_and_zero_disables(tmp_path):
     orch = make_orch(tmp_path, reply_template="short answer")
     orch.cfg.reply.max_chars = 500
@@ -66,7 +61,6 @@ def test_system_prompt_mentions_limit_and_chat_framing():
 
 
 # ---------------------------------------------------------- persona tools
-@pytest.mark.asyncio
 async def test_persona_tools_create_and_switch(tmp_path):
     cfg = Config()
     cfg.personas_dir = tmp_path / "personas"
@@ -94,7 +88,6 @@ async def test_persona_tools_create_and_switch(tmp_path):
     assert "No persona" in out["content"][0]["text"]
 
 
-@pytest.mark.asyncio
 async def test_switch_applies_next_turn(tmp_path):
     orch = make_orch(tmp_path)
     kernel = orch.kernel

@@ -11,7 +11,7 @@ StartLimitIntervalSec=0
 [Service]
 # opens the encrypted key database; only root can read the original
 LoadCredential=discord-bot-master:/etc/discord-bot/master.key
-ExecStart=/opt/discordbot/.venv/bin/python -m src.main --discord
+ExecStart=/opt/discordbot/.venv/bin/python -m discordbot --discord
 # SIGINT lets the bot leave Discord cleanly; helpers that outlive it are killed.
 KillSignal=SIGINT
 KillMode=mixed

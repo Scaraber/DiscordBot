@@ -1,7 +1,7 @@
 # Behavior config (secrets live in .env, model deployments in models.yaml)
 
 run:
-  mode: cli                  # what `python -m src.main` does without flags: cli | discord
+  mode: cli                  # what `python -m discordbot` does without flags: cli | discord
   auto_start_proxy: true     # spawn the LiteLLM proxy automatically if not running
 
 discord:
@@ -14,7 +14,7 @@ discord:
   include_bot_messages: false
 
 kernel:
-  adapter: claude_agent_sdk  # claude_agent_sdk | mock | opencode
+  adapter: claude_agent_sdk  # claude_agent_sdk | mock
   model: chat-default        # a model_name from models.yaml (via the proxy)
   base_url: http://127.0.0.1:4000   # LiteLLM proxy; set "" to hit Anthropic directly
   auth_token_env: LITELLM_MASTER_KEY
@@ -26,7 +26,6 @@ kernel:
   # WebFetch chases blocked pages (~90s + $0.70 per weather query). To allow it, move "WebFetch" from
   # disallowed_tools to allowed_tools.
   disallowed_tools: [WebFetch, WebSearch, Bash, Write, Edit, NotebookEdit, KillShell]
-  idle_session_minutes: 60
 
 reply:
   max_chars: 500             # soft limit told to the model; 0 = unlimited
@@ -37,11 +36,10 @@ rate_limit:
   per_seconds: 60            # ...within this window
 
 default_persona: basic
-memory_provider: "null"      # null | mem0 (mem0 backend not implemented yet)
 log_level: INFO
 
 # ---------------------------------------------------------------------------
-# Note: the loader (src/config.py) strips stray NUL bytes before parsing, so
+# Note: the loader (discordbot/config.py) strips stray NUL bytes before parsing, so
 # cloud-sync corruption of this file will no longer crash startup. If you ever
 # see a "#x0000" error elsewhere, re-save the affected file in a text editor.
 # ---------------------------------------------------------------------------

@@ -3,5 +3,5 @@ Description=Discord AI bot: back up data
 
 [Service]
 Type=oneshot
-ExecStart=/opt/discordbot/.venv/bin/python -m src.backup create --output /var/lib/discordbot/backups --keep 14
+ExecStart=/opt/discordbot/.venv/bin/python -m discordbot.backup create --output /var/lib/discordbot/backups --keep 14
 PrivateNetwork=yes

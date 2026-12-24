@@ -21,7 +21,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: uv sync --locked
-      - run: uv run ruff check src tests
+      - run: uv run ruff check .
       - run: uv run pytest -q
       - name: Start script answers a message
         shell: bash

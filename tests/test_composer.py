@@ -1,7 +1,7 @@
-from src.orchestrator.actions import ImageAction, PollAction, ReactAction, SayAction
-from src.orchestrator.response_composer import compose
+from discordbot.orchestrator.actions import ImageAction, PollAction, ReactAction, SayAction
+from discordbot.orchestrator.composer import compose
 
-ALL = ("text", "embed", "poll", "image", "reaction", "mention", "thread")
+ALL = ("text", "poll", "image", "reaction", "mention", "thread")
 
 
 def test_plain_text_becomes_say():
