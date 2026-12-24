@@ -1,0 +1,143 @@
+#!/usr/bin/env bash
+# Runs the bot's server. Run as root (sudo discordbotctl <command>).
+# From Windows, use server.bat in the repository, which calls this over SSH.
+set -euo pipefail
+
+APP=/opt/discordbot
+STATE=/var/lib/discordbot
+ENV_FILE=$STATE/.discord-bot/.env
+KEYS_DB=$STATE/.discord-bot/keys.db
+ADMIN_LINK=$STATE/.discord-bot/admin-link.txt
+
+usage() {
+    cat <<'TXT'
+discordbotctl status             is it running, and is the backup recent
+discordbotctl logs               follow the log (Ctrl+C to stop)
+discordbotctl restart | stop | start
+discordbotctl import-keys FILE   install FILE as the keys, delete FILE, restart
+discordbotctl admin              open the private admin page until you press Ctrl+C
+discordbotctl update [VERSION]   update from GitHub (default: master); undone if it won't run
+discordbotctl backup             write a backup now and print its path
+discordbotctl restore FILE       replace the data with a backup
+TXT
+}
+
+die() { echo "$*" >&2; exit 1; }
+
+# systemd-run gives one-off commands the bot's user and folders, never root.
+as_bot() {
+    systemd-run --quiet --wait --pipe --collect -p User=discordbot -p WorkingDirectory="$APP" \
+        -p UMask=0077 -p ProtectSystem=strict -p ReadWritePaths="$STATE" -p NoNewPrivileges=yes \
+        -p PrivateNetwork=yes -E HOME="$STATE" -E DISCORDBOT_DATA_DIR="$STATE/data" \
+        -E PYTHONDONTWRITEBYTECODE=1 "$APP/.venv/bin/python" "$@"
+}
+
+has_keys() { [[ -f $ENV_FILE || -f $KEYS_DB ]]; }
+
+# Root never writes inside the bot's folder: a hijacked bot could plant links there.
+write_as_bot() {
+    runuser -u discordbot -- bash -euo pipefail -c 'umask 077; cat > "$1.new"; mv -T "$1.new" "$1"' _ "$1"
+}
+
+# Started and still the same process after a while: not in a crash loop.
+stays_up() {
+    local before after
+    sleep 5
+    before=$(systemctl show -P MainPID discordbot)
+    sleep "${1:-60}"
+    after=$(systemctl show -P MainPID discordbot)
+    [[ $before != 0 && $before == "$after" ]]
+}
+
+import_keys() {
+    local file=${1:?give the file with the keys}
+    [[ -f $file ]] || die "no such file: $file"
+    if ! grep -qE '^[[:space:]]*(export[[:space:]]+)?DISCORD_TOKEN[[:space:]]*=[[:space:]]*[^[:space:]#]' "$file"; then
+        shred -u "$file"
+        die "DISCORD_TOKEN is empty or missing in that file, so nothing was changed"
+    fi
+    tr -d '\r' < "$file" | write_as_bot "$ENV_FILE"
+    shred -u "$file"
+    systemctl restart discordbot
+    echo "keys installed, bot starting"
+}
+
+admin() {
+    grep -q -- '"--admin"' "$APP/discordbot/main.py" || die "this version of the bot has no admin page yet"
+    trap 'systemctl stop discordbot-admin; systemctl start discordbot' EXIT
+    trap 'exit 0' INT TERM HUP
+    systemctl stop discordbot-admin
+    runuser -u discordbot -- rm -f "$ADMIN_LINK"
+    systemctl start discordbot-admin
+    for _ in {1..30}; do
+        [[ -s $ADMIN_LINK ]] && break
+        systemctl is-active --quiet discordbot-admin || die "the admin page did not start; see: journalctl -u discordbot-admin"
+        sleep 1
+    done
+    [[ -s $ADMIN_LINK ]] || die "the admin page did not give a sign-in link within 30 seconds"
+    echo "Open this link in your browser. It works once:"
+    runuser -u discordbot -- cat "$ADMIN_LINK"
+    echo
+    echo "Press Ctrl+C here to close the admin page."
+    while systemctl is-active --quiet discordbot-admin; do sleep 2; done
+    echo "The admin page has closed."
+}
+
+update() {
+    local version=${1:-master} old new
+    [[ $version =~ ^[A-Za-z0-9._/][A-Za-z0-9._/-]*$ ]] || die "not a version name: $version"
+    old=$(git -C "$APP" rev-parse HEAD)
+    git -C "$APP" fetch --quiet origin "$version"
+    new=$(git -C "$APP" rev-parse FETCH_HEAD)
+    if [[ $old == "$new" ]]; then
+        echo "already up to date"
+        return
+    fi
+    git -C "$APP" --no-pager log --oneline "$old..$new"
+    "$0" backup
+    git -C "$APP" checkout --quiet --force --detach "$new"
+    if "$APP/deploy/server/install.sh" && { ! has_keys || stays_up; }; then
+        echo "updated to ${new:0:7}"
+        return
+    fi
+    echo "the new version does not run; going back to ${old:0:7}" >&2
+    git -C "$APP" checkout --quiet --force --detach "$old"
+    "$APP/deploy/server/install.sh"
+    exit 1
+}
+
+backup() {
+    systemctl start discordbot-backup.service
+    find "$STATE/backups" -name 'discordbot-*.tar.gz' | sort | tail -n 1
+}
+
+restore() {
+    local file=${1:?give the backup file} copy=$STATE/restore.tar.gz result=0
+    [[ -f $file ]] || die "no such file: $file"
+    write_as_bot "$copy" < "$file"
+    systemctl stop discordbot discordbot-admin
+    as_bot -m discordbot.backup restore "$copy" || result=$?
+    rm -f "$copy"
+    systemctl start discordbot
+    return "$result"
+}
+
+[[ $EUID -eq 0 ]] || die "run as root: sudo discordbotctl $*"
+cd /
+command=${1:-help}
+shift || true
+case $command in
+    status)
+        systemctl --no-pager --lines=5 status discordbot || true
+        has_keys || echo "No keys yet: use 'server keys' or 'server admin' on your PC."
+        systemctl --no-pager list-timers discordbot-backup.timer
+        ;;
+    logs) journalctl -u discordbot -n 50 -f ;;
+    start | stop | restart) systemctl "$command" discordbot ;;
+    import-keys) import_keys "$@" ;;
+    admin) admin ;;
+    update) update "$@" ;;
+    backup) backup ;;
+    restore) restore "$@" ;;
+    *) usage ;;
+esac

@@ -6,7 +6,8 @@ rotating API keys across providers (Gemini, DeepSeek, Qwen, Claude, Ollama, ...)
 
 Talks on **Discord** and in your **terminal**; creates and hot-swaps its own
 personas; pulls channel history on demand; degrades polls/images gracefully
-per channel. How it works: [docs/architecture.md](docs/architecture.md)
+per channel. How it works: [docs/architecture.md](docs/architecture.md) ·
+what it should do: [docs/plan.md](docs/plan.md)
 
 ## Quick start
 
@@ -37,12 +38,21 @@ GOOGLE_API_KEY_1=...              # one env var per key; see config/models.yaml
 Run (proxy auto-starts):
 
 ```
-.\run --cli                  # chat in the terminal (activate the venv first,
-                             # or: uv run python -m discordbot --cli)
+.\run --cli                  # chat in the terminal (with uv, installs what is missing first)
 .\run --discord              # Discord bot
 .\run --cli --kernel mock    # offline smoke test, needs nothing
 uv run pytest                # test suite
 ```
+
+Back up personas, skills and usage records: `uv run python -m discordbot.backup create`
+(restore with `... restore FILE`, bot stopped). Keys are not included.
+
+## Run it all day for free
+
+[deploy/oracle/README.md](deploy/oracle/README.md) sets up a locked-down Always Free
+server at Oracle. After that, `.\server` on your PC controls it.
+
+## Maintenance
 
 Update libraries: `uv lock --upgrade`, then
 `uv export --no-dev --no-hashes --no-annotate --no-header -o requirements.txt`.

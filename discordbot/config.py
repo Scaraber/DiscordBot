@@ -13,7 +13,7 @@ log = logging.getLogger(__name__)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = REPO_ROOT / "config" / "config.yaml"
-DATA_DIR = REPO_ROOT / "data"
+DATA_DIR = Path(os.getenv("DISCORDBOT_DATA_DIR") or REPO_ROOT / "data")   # the server keeps data outside the code
 PRIVATE_ENV_FILE = Path.home() / ".discord-bot" / ".env"   # keys kept away from the bot's folder
 
 
