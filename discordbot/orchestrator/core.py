@@ -17,6 +17,7 @@ from ..errors import humanize
 from ..kernel.port import KernelPort
 from ..limits import UserLimiter, blocked_message
 from ..personas import PersonaStore
+from ..sandbox import Sandbox
 from ..secrets import redact
 from ..sessions import SessionManager
 from ..settings import Settings
@@ -45,6 +46,7 @@ class Orchestrator:
         self.history = history or HistoryRegistry()      # adapters register fetchers here
         self.skills = skills or SkillStore(cfg.skills_dir)  # adapters expose /skills approve
         self.limiter: UserLimiter | None = None      # per-person allowance; set by main.build_app
+        self.sandbox: Sandbox | None = None          # runs code for people; set by main.build_app
         self.about: dict = {}                        # shown in the admin app, e.g. the bot's name
         self.chats: ChatLog | None = None            # history for the admin app; set by main.build_app
         self.model_ready: asyncio.Event | None = None    # cleared while the proxy restarts

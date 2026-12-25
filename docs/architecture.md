@@ -38,7 +38,8 @@ One message is one turn:
 | `admin/` | The admin app: `server` (sign-in, protection), `api`, `static/` (the pages, no build step) |
 | `sessions.py` | Conversation to session map, active persona, rate limit |
 | `personas.py`, `skills.py` | Stores for `data/personas` and `data/skillpack` |
-| `tools/` | Tools the agent can call: personas, skills, history, web search |
+| `tools/` | Tools the agent can call: personas, skills, history, web search, running Python |
+| `sandbox.py`, `sandbox_worker.py` | Runs that Python in isolation |
 | `secrets.py`, `errors.py` | Masks keys in replies, readable error hints |
 
 A new channel needs an adapter that builds a `MessageEnvelope` and renders actions. A new tool goes
@@ -51,6 +52,11 @@ Chat messages are untrusted input.
 - Built-in agent tools are an allowlist: `Skill` and `Read`, and `Read` only opens approved skills.
 - `@path` in a message is never expanded into a file.
 - The bot can't change its own code. It writes personas and pending skills, nothing else.
+- Code people ask the bot to run is treated as hostile. It runs in a Python compiled to WebAssembly, which can
+  only compute and print: no network, no files beyond Python's own library (read-only), no other programs. Each run
+  gets a new process without any keys, and has limits on time, memory and output (`sandbox` in the config). That
+  process runs under the bot's own account, so an unknown flaw in the WebAssembly runtime (wasmtime) is what
+  remains: keep that library up to date.
 - Skills need approval by a server administrator, and approval strips everything that could run commands.
 - The agent process doesn't get the Discord token or provider keys, and known keys are masked in replies.
 - The model proxy listens on 127.0.0.1 only.

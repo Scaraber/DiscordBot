@@ -25,6 +25,7 @@ from .config import DATA_DIR, REPO_ROOT
 ARCHIVE_ROOT = "data"
 # chats are private and expire; the other two are rewritten whenever the bot runs
 SKIPPED = {Path("runtime") / name for name in ("chats.db", "status.json", "litellm.yaml")}
+SKIPPED_FOLDER = Path("runtime") / "sandbox"      # downloaded again when it is missing
 PREFIX = "discordbot-"
 _SQLITE_HEADER = b"SQLite format 3\x00"
 _SQLITE_SIDECARS = ("-wal", "-shm", "-journal")
@@ -66,7 +67,8 @@ def create(data_dir: Path, output_dir: Path, keep: int = 0) -> Path:
             target = staged / source.relative_to(data_dir)
             if source.is_symlink():
                 continue                          # may point outside the data folder
-            if source.relative_to(data_dir) in SKIPPED:
+            relative = source.relative_to(data_dir)
+            if relative in SKIPPED or relative.is_relative_to(SKIPPED_FOLDER):
                 continue
             if source.is_dir():
                 target.mkdir(parents=True, exist_ok=True)

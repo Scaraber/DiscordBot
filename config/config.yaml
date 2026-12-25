@@ -42,6 +42,13 @@ user_limits:                 # fair use per Discord account; the admin app overr
   window_hours: 5            # starts with a person's first message, then refills completely
   weekly_messages: 200       # the same, over 7 days
 
+sandbox:                     # where the bot runs Python for people; it can't reach this computer or the internet
+  enabled: true
+  timeout_seconds: 10
+  memory_mb: 256
+  max_output_chars: 4000     # what the bot gets to read of the output; more costs more
+  max_parallel: 2            # runs at the same time; others wait their turn
+
 default_persona: basic
 log_level: INFO
 

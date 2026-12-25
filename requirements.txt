@@ -154,6 +154,7 @@ tzlocal==5.4.5
 urllib3==2.8.1
 uvicorn==0.58.0
 uvloop==0.24.0 ; sys_platform != 'win32'
+wasmtime==51.0.0
 wcwidth==0.9.6
 websockets==15.0.1
 wrapt==2.5.2

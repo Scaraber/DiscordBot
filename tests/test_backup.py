@@ -78,3 +78,11 @@ def test_chats_are_left_out(tmp_path):
     with tarfile.open(archive) as tar:
         names = [name for name in tar.getnames() if name.startswith("data/runtime/")]
     assert names == ["data/runtime/settings.json"]
+
+
+def test_the_code_sandbox_is_left_out(tmp_path):
+    data = make_data(tmp_path)
+    (data / "runtime" / "sandbox" / "3").mkdir(parents=True)
+    (data / "runtime" / "sandbox" / "3" / "python.wasm").write_bytes(b"big")
+    with tarfile.open(create(data, tmp_path / "backups")) as tar:
+        assert not [name for name in tar.getnames() if "sandbox" in name]
