@@ -6,7 +6,7 @@ rotating API keys across providers (Gemini, DeepSeek, Qwen, Claude, Ollama, ...)
 
 Talks on **Discord** and in your **terminal**; creates and hot-swaps its own
 personas; pulls channel history on demand; degrades polls/images gracefully
-per channel. How it works: [docs/architecture.md](docs/architecture.md) ·
+per channel. Runs Python for people in a sealed sandbox. How it works: [docs/architecture.md](docs/architecture.md) ·
 what it should do: [docs/plan.md](docs/plan.md)
 
 ## Quick start
@@ -76,6 +76,12 @@ Keys in a `.env` file (see `.env.example`) still work, and the app offers to mov
 
 [deploy/oracle/README.md](deploy/oracle/README.md) sets up a locked-down Always Free
 server at Oracle. After that, `.\server` on your PC controls it.
+
+## Running code
+
+Ask the bot to run or work out something and it can write Python and run it. The code can't reach your computer,
+your keys or the internet, and stops after 10 seconds. It has Python's standard library only. The first start
+downloads the sandbox (15 MB). Limits and the off switch: `sandbox` in `config/config.yaml`.
 
 ## Maintenance
 

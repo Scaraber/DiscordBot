@@ -23,6 +23,7 @@ from .limits import UserLimiter
 from .orchestrator.core import Orchestrator
 from .personas import PersonaStore
 from .preflight import run_preflight
+from .sandbox import Sandbox, SandboxError
 from .sessions import SessionManager
 from .skills import SkillStore
 from .status import keep_current
@@ -48,14 +49,17 @@ def build_app(cfg) -> Orchestrator:
     history = HistoryRegistry()
     skills = SkillStore(cfg.skills_dir)
     skills.ensure_plugin()
+    sandbox = Sandbox(cfg.sandbox) if cfg.sandbox.enabled else None
     kernel.set_tools_factory(lambda conversation_id: build_tools(
-        conversation_id, personas=personas, sessions=sessions, history=history, skills=skills))
+        conversation_id, personas=personas, sessions=sessions, history=history, skills=skills,
+        sandbox=sandbox))
 
     log.info("app built: kernel=%s model=%s proxy=%s personas=%s",
              cfg.kernel.adapter, cfg.kernel.model, cfg.kernel.base_url or "direct", personas.list_names())
     orchestrator = Orchestrator(kernel, sessions, personas, cfg, history=history, skills=skills)
     orchestrator.limiter = UserLimiter(cfg.user_limits)
     orchestrator.chats = ChatLog()
+    orchestrator.sandbox = sandbox
     return orchestrator
 
 
@@ -70,6 +74,14 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+async def _prepare_sandbox(sandbox: Sandbox) -> None:
+    """Ahead of the first use, while the bot already answers."""
+    try:
+        await sandbox.prepare()
+    except SandboxError as exc:
+        log.warning("the bot can't run code for now: %s", exc)
+
+
 async def _run(cfg, mode: str) -> None:
     runner = await run_preflight(cfg, mode)
     orchestrator = build_app(cfg)
@@ -81,6 +93,8 @@ async def _run(cfg, mode: str) -> None:
     if runner is not None:                # the bot started the proxy, so it can apply new keys itself
         orchestrator.model_ready = runner.ready
         tasks.append(asyncio.create_task(runner.watch(lambda: sessions.busy)))
+    if orchestrator.sandbox is not None and cfg.kernel.adapter != "mock":
+        tasks.append(asyncio.create_task(_prepare_sandbox(orchestrator.sandbox)))
     try:
         if mode == "cli":
             from .channels.terminal import TerminalAdapter

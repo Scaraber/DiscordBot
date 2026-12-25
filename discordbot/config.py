@@ -66,6 +66,15 @@ class ReplyConfig:
 
 
 @dataclass
+class SandboxConfig:
+    enabled: bool = True
+    timeout_seconds: int = 10
+    memory_mb: int = 256
+    max_output_chars: int = 4000
+    max_parallel: int = 2
+
+
+@dataclass
 class RunConfig:
     mode: str = "cli"
     auto_start_proxy: bool = True
@@ -78,6 +87,7 @@ class Config:
     rate_limit: RateLimitConfig = field(default_factory=RateLimitConfig)
     user_limits: UserLimitsConfig = field(default_factory=UserLimitsConfig)
     reply: ReplyConfig = field(default_factory=ReplyConfig)
+    sandbox: SandboxConfig = field(default_factory=SandboxConfig)
     run: RunConfig = field(default_factory=RunConfig)
     default_persona: str = "basic"
     personas_dir: Path = DATA_DIR / "personas"
@@ -149,6 +159,7 @@ def load_config(path: Path | None = None) -> Config:
         _apply(cfg.rate_limit, raw.get("rate_limit"))
         _apply(cfg.user_limits, raw.get("user_limits"))
         _apply(cfg.reply, raw.get("reply"))
+        _apply(cfg.sandbox, raw.get("sandbox"))
         _apply(cfg.run, raw.get("run"))
         for key in ("default_persona", "log_level"):
             if key in raw:

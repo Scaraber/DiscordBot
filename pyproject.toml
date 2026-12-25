@@ -15,6 +15,7 @@ dependencies = [
     "python-dotenv>=1.2",
     "PyYAML>=6.0.5",
     "tzdata; sys_platform == 'win32'",        # time zones, for when free quotas refill
+    "wasmtime>=51",                # runs code from chats in isolation
 ]
 
 [dependency-groups]
