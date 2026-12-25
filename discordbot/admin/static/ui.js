@@ -26,7 +26,7 @@ export function say(text, bad = false) {
   toast.textContent = text;
   toast.className = bad ? "on bad" : "on";
   clearTimeout(hide);
-  hide = setTimeout(() => { toast.className = ""; }, bad ? 7000 : 3000);
+  hide = setTimeout(() => { toast.className = ""; }, bad ? Math.max(7000, text.length * 80) : 3000);
 }
 
 export function ask(title, text, yes) {

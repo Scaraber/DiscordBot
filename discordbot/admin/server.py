@@ -13,6 +13,7 @@ Security, in short:
 from __future__ import annotations
 
 import asyncio
+import inspect
 import logging
 import os
 import secrets
@@ -125,7 +126,8 @@ class AdminServer:
 
     def _call(self, action):
         async def handler(request: web.Request) -> web.Response:
-            return web.json_response(action(await self._body(request)))
+            answer = action(await self._body(request))
+            return web.json_response(await answer if inspect.isawaitable(answer) else answer)
         return handler
 
     async def _file(self, request: web.Request) -> web.Response:

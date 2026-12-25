@@ -31,7 +31,7 @@ Then open the admin app and paste your keys there:
 .\run --admin                # opens in your browser (with uv, installs what is missing first)
 ```
 
-It needs a Discord token, and at least one AI key. These are free:
+It needs a Discord token, which is checked with Discord as you add it, and at least one AI key. These are free:
 [Google](https://aistudio.google.com/apikey), [Groq](https://console.groq.com/keys),
 [Z.ai](https://z.ai/manage-apikey/apikey-list), [OpenRouter](https://openrouter.ai/keys).
 

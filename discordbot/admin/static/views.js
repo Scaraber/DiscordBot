@@ -198,6 +198,7 @@ async function skill(name) {
 async function keys({ argument }) {
   let s = await call("keys");
   const root = el("div", { className: "view" });
+  let checked = null;
   let selected = Number(argument) || s.lists.find((l) => l.active).id;
   const act = async (path, body, done) => { const next = await run(path, body, done); if (next) { s = next; draw(); } return next; };
 
@@ -211,11 +212,11 @@ async function keys({ argument }) {
       toggle("In use", k.on, (on) => act("keys/switch", { id: k.id, on }, on ? "Key turned on." : "Key turned off."), `${label} in use`),
       button("Remove", async () => { if (await ask("Remove this key?", `${label} is erased here. To make it useless everywhere, also delete it at the provider.`, "Remove")) act("keys/remove", { id: k.id }, "Key removed."); }, "bare", `Remove ${label}`));
   }
-  function addKey(prefix, name, list) {
+  function addKey(prefix, name, list, saved = "Saved, encrypted. The bot uses it in a few seconds.") {
     return form({ className: "add" }, async (f) => {
       const value = f.value.value;
       f.value.value = "";
-      await act("keys/add", { prefix, value, label: f.label?.value || "", list }, "Saved, encrypted. The bot uses it in a few seconds.");
+      await act("keys/add", { prefix, value, label: f.label?.value || "", list }, saved);
     }, el("input", { name: "value", type: "password", autocomplete: "off", required: true, placeholder: "Paste a key", "aria-label": `New key for ${name}` }),
       list && el("input", { name: "label", className: "label", maxLength: 60, placeholder: "Note (optional)", "aria-label": `Note for the ${name} key` }), el("button", { className: "quiet" }, "Add key"));
   }
@@ -225,13 +226,34 @@ async function keys({ argument }) {
       el("div", { className: "row between" }, el("h3", {}, p.name), p.link.startsWith("https://") && el("a", { className: "small", href: p.link, target: "_blank", rel: "noopener noreferrer" }, "Get a key")),
       el("p", { className: "small soft" }, p.models.map(shortModel).join(", ")), mine.map(keyRow), p.prefix ? addKey(p.prefix, p.name, selected) : el("p", { className: "small" }, "Needs no key."));
   }
-  function shared(prefix, title, text) {
+  // Asks Discord about the saved token whenever the page is shown.
+  const discord = el("div", { className: "stack", role: "status" });
+  async function checkDiscord() {
+    const line = (color, ...text) => el("p", { className: "small" }, el("span", { className: `dot ${color}` }), ...text);
+    const out = (href, text) => el("a", { href, target: "_blank", rel: "noopener noreferrer" }, text);
+    const again = button("Check again", checkDiscord, "bare");
+    discord.replaceChildren(el("p", { className: "small soft" }, "Checking with Discord"));
+    const mine = checked;
+    let d;
+    try { d = await call("keys/discord"); } catch (error) { discord.replaceChildren(line("bad", error.message), el("div", {}, again)); return; }
+    if (mine !== checked) return;                  // the token was changed meanwhile
+    if (d.state === "none") discord.replaceChildren();
+    else if (d.state === "refused") discord.replaceChildren(line("bad", "Discord no longer accepts this token. Reset it in the ", out(d.portal, "developer portal"), " and add the new one."), el("div", {}, again));
+    else if (d.state === "unknown") discord.replaceChildren(line("warn", "Discord could not be reached, so the token is not checked yet."), el("div", {}, again));
+    else discord.replaceChildren(line("good", `The token works. It belongs to ${d.name}.`),
+      ...(d.missing.length ? [line("warn", `Before the bot can start, turn on ${d.missing.join(" and ")} in its `, out(d.settings, "Discord settings"), " and save.")] : []),
+      ...(d.servers === 0 ? [line("warn", `${d.name} is in no server yet. `, out(d.invite, "Invite it to yours"))] : []),
+      ...(d.missing.length || d.servers === 0 ? [el("div", {}, again)] : []));
+  }
+  function shared(prefix, title, text, saved, status) {
     const mine = s.keys.filter((k) => k.prefix === prefix);
     return el("div", { className: "provider" }, el("h3", {}, title), el("p", { className: "small soft" }, text), mine.map((k) => el("div", { className: "key" }, el("p", {}, el("code", {}, `…${k.end}`)),
-      el("span"), button("Remove", async () => { if (await ask("Remove it?", `The ${title.toLowerCase()} is erased here.`, "Remove")) act("keys/remove", { id: k.id }, "Removed."); }, "bare", `Remove ${title}`))), addKey(prefix, title));
+      el("span"), button("Remove", async () => { if (await ask("Remove it?", `The ${title.toLowerCase()} is erased here.`, "Remove")) act("keys/remove", { id: k.id }, "Removed."); }, "bare", `Remove ${title}`))), status, addKey(prefix, title, null, saved));
   }
 
   function draw() {
+    const token = s.keys.find((k) => k.prefix === "DISCORD_TOKEN")?.id;
+    if (token !== checked) { checked = token; checkDiscord(); }
     const list = s.lists.find((l) => l.id === selected) || s.lists.find((l) => l.active);
     selected = list.id;
     root.replaceChildren(
@@ -241,6 +263,7 @@ async function keys({ argument }) {
         button("Move into the encrypted store", async () => {
           if (await ask("Move the keys?", `They are encrypted and saved here, then their lines are removed from ${s.env_file.path}. The bot keeps working.`, "Move keys")) act("keys/import", {}, "Moved.");
         }))] : []),
+      section("Discord", shared("DISCORD_TOKEN", "Discord token", "Lets the bot sign in to Discord. A new one takes effect when the bot restarts.", "Token saved, encrypted.", discord)),
       section("Key lists",
         el("p", { className: "soft" }, "Keep several sets of keys and switch between them. The bot uses one list at a time."),
         el("div", { className: "tabs" }, s.lists.map((l) => el("button", { type: "button", "aria-pressed": String(l.id === selected), onclick: () => { selected = l.id; draw(); } }, l.name + (l.active ? " (in use)" : ""))),
@@ -258,8 +281,7 @@ async function keys({ argument }) {
         el("div", {}, s.providers.filter((p) => p.free).map(provider))),
       section("Paid", el("p", { className: "soft" }, "Used only when no free model can answer, cheapest first, and only within your ", el("a", { href: "#/spending" }, "spending limits"), "."),
         el("div", {}, s.providers.filter((p) => !p.free).map(provider))),
-      section("Other keys", el("div", {}, shared("DISCORD_TOKEN", "Discord token", "Lets the bot sign in to Discord. A new one takes effect when the bot restarts."),
-        shared("TAVILY_API_KEY", "Tavily key", "Better web search. Without it the bot searches with DuckDuckGo."))));
+      section("Web search", el("div", {}, shared("TAVILY_API_KEY", "Tavily key", "Better web search. Without it the bot searches with DuckDuckGo."))));
   }
   draw();
   return { node: root };
