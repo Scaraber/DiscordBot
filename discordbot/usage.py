@@ -77,6 +77,12 @@ class UsageLedger:
             return {name: (count, last) for name, count, last in db.execute(
                 "SELECT key_name, COUNT(*), MAX(ts) FROM calls WHERE ok AND ts >= ? GROUP BY key_name", (since,))}
 
+    def calls_since(self, since: float) -> list[tuple[float, bool, float]]:
+        """(time, free, list price) of every answer."""
+        with closing(self._connect()) as db:
+            return [(ts, bool(free), usd) for ts, free, usd in
+                    db.execute("SELECT ts, free, list_usd FROM calls WHERE ok AND ts >= ?", (since,))]
+
     def rows_since(self, since: float) -> list[UsageRow]:
         with closing(self._connect()) as db:
             rows = db.execute(

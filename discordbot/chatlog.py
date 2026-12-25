@@ -69,6 +69,10 @@ class ChatLog:
         with closing(self._connect()) as db:
             return [row[0] for row in db.execute("SELECT ts FROM messages WHERE ts >= ?", (since,))]
 
+    def per_persona(self) -> dict[str, int]:
+        with closing(self._connect()) as db:
+            return dict(db.execute("SELECT persona, COUNT(*) FROM messages GROUP BY persona").fetchall())
+
     def delete(self, conversation: str | None = None) -> None:
         """One conversation, or everything."""
         with closing(self._connect()) as db, db:

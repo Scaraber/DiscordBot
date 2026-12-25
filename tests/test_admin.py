@@ -1,4 +1,5 @@
 import json
+import re
 
 import pytest
 from aiohttp import web
@@ -82,12 +83,21 @@ async def test_other_sites_are_refused(page):
 
 
 async def test_pages_forbid_foreign_scripts_and_framing(page):
-    for path in ("/", "/app.js", "/ui.js", "/views.js", "/style.css", "/logo.svg", "/nope", "/%2e%2e/server.py"):
+    for path in ("/", "/app.js", "/theme.js", "/style.css", "/logo.svg", "/fonts/hanken.woff2", "/nope", "/%2e%2e/server.py"):
         response = await page.get(path)
         assert response.status == (404 if path in ("/nope", "/%2e%2e/server.py") else 200)
         policy = response.headers["Content-Security-Policy"]
         assert "default-src 'none'" in policy and "frame-ancestors 'none'" in policy and "unsafe" not in policy
         assert response.headers["Cache-Control"] == "no-store"
+    assert (await page.get("/fonts/hanken.woff2")).content_type == "font/woff2"
+
+
+async def test_every_file_the_pages_load_exists(page):
+    """The app has no build step, so a wrong import would only show up in the browser."""
+    for name, path in page.admin.files.items():
+        if path.suffix in (".js", ".css", ".html"):
+            for used in re.findall(r'(?:from "\./|url\("?/?|(?:src|href)="/)([\w./-]+\.\w+)', path.read_text("utf-8")):
+                assert f"/{used}" in page.admin.files, f"{name} uses {used}"
 
 
 async def test_works_before_any_key_exists_and_never_shows_one(page, discord):
@@ -202,9 +212,11 @@ async def test_skills_need_the_owner(page):
     await sign_in(page)
     skills: SkillStore = page.admin.api.skills
     skills.create_pending("chess", "openings", "Name the opening.")
+    chess = {"name": "chess", "description": "openings"}
+    assert (await ok(page, "shell"))["pending"] == 1
     assert "Name the opening." in (await ok(page, "skills/open", name="chess"))["text"]
-    assert await ok(page, "skills/change", name="chess", change="approve") == {"live": ["chess"], "pending": []}
-    assert await ok(page, "skills/change", name="chess", change="off") == {"live": [], "pending": ["chess"]}
+    assert await ok(page, "skills/change", name="chess", change="approve") == {"live": [chess], "pending": []}
+    assert await ok(page, "skills/change", name="chess", change="off") == {"live": [], "pending": [chess]}
 
 
 async def test_people_limits_and_reset(page):
@@ -222,3 +234,13 @@ async def test_locking_ends_the_session(page):
     await page.call("lock")
     assert page.admin.stopped.is_set()
     assert (await page.call("overview", **{"X-Session": session}))[0] == 401
+
+
+async def test_spending_shows_every_day_and_who_paid(page):
+    await sign_in(page)
+    ledger = page.admin.api.ledger
+    ledger.record("google|m|K", free=True, ok=True, list_usd=0.5)
+    ledger.record("dear|m|K", free=False, ok=True, list_usd=0.02)
+    days = (await ok(page, "spending"))["days"]
+    assert len(days) == 30 and [d for d in days if d["free"] or d["paid"]] == days[-1:]
+    assert (days[-1]["free"], days[-1]["paid"], days[-1]["usd"]) == (1, 1, 0.02)
