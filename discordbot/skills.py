@@ -137,6 +137,14 @@ class SkillStore:
         folder = self.live if name in self.list_live() else self.pending if name in self.list_pending() else None
         return (folder / name / "SKILL.md").read_text(encoding="utf-8", errors="replace") if folder else ""
 
+    def description(self, name: str) -> str:
+        match = re.match(r"---\s*\n(.*?)\n---", self.text(name), re.S)
+        try:
+            meta = yaml.safe_load(match.group(1)) if match else None
+        except yaml.YAMLError:
+            meta = None
+        return str(meta.get("description") or "") if isinstance(meta, dict) else ""
+
     def files(self, name: str) -> list[str]:
         folder = self.live if name in self.list_live() else self.pending
         return sorted(p.relative_to(folder / name).as_posix() for p in (folder / name).rglob("*") if p.is_file())

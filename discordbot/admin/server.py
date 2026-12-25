@@ -36,10 +36,11 @@ PORT = 4100
 IDLE_SECONDS = 15 * 60
 MAX_WRONG_CODES = 5
 STATIC = Path(__file__).parent / "static"
-KINDS = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml"}
+KINDS = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml",
+         ".woff2": "font/woff2"}
 HEADERS = {
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; "
-                               "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+                               "font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     "Cache-Control": "no-store",
     "Referrer-Policy": "no-referrer",
     "X-Content-Type-Options": "nosniff",
@@ -63,7 +64,7 @@ class AdminServer:
         self.last_used = time.monotonic()
         self.stopped = asyncio.Event()
         # a fixed list of files, so no path from a request ever reaches the disk
-        self.files = {f"/{p.name}": p for p in STATIC.iterdir() if p.suffix in KINDS}
+        self.files = {f"/{p.relative_to(STATIC).as_posix()}": p for p in STATIC.rglob("*") if p.suffix in KINDS}
         self.files["/"] = STATIC / "index.html"
         self.app = web.Application(middlewares=[self._guard], client_max_size=256 * 1024)
         self.app.add_routes([
@@ -132,7 +133,8 @@ class AdminServer:
 
     async def _file(self, request: web.Request) -> web.Response:
         path = self.files[request.path]
-        return web.Response(text=path.read_text(encoding="utf-8"), content_type=KINDS[path.suffix])
+        charset = None if path.suffix == ".woff2" else "utf-8"
+        return web.Response(body=path.read_bytes(), content_type=KINDS[path.suffix], charset=charset)
 
     # ---------------------------------------------------------------- sign-in
     async def _login(self, request: web.Request) -> web.Response:

@@ -1,165 +1,238 @@
-import { $, ask, el, say, svg } from "./ui.js";
-import { views } from "./views.js";
+// The frame around the pages: sign-in, sidebar, moving between pages, quick search.
+import { personalities, prompt, skills } from "./character.js";
+import { chats, place, searchChats } from "./chats.js";
+import { call, go, link, setSession, shell, signedIn, unsaved } from "./core.js";
+import { overview } from "./home.js";
+import { keys } from "./keys.js";
+import { people, spending } from "./limits.js";
+import { $, ask, button, el, empty, icon, mask, nice, segmented } from "./ui.js";
 
-const ICONS = {
-  overview: "M4 13h7V4H4zM13 20h7v-9h-7zM4 20h7v-4H4zM13 8h7V4h-7z",
-  chats: "M4 5h16v11H9l-5 4z",
-  personalities: "M4 4h16v8c0 5-3.500 8-8 8s-8-3-8-8zM8 10h2M14 10h2M9 14c2 2 4 2 6 0",
-  prompt: "M6 3h9l4 4v14H6zM9 11h7M9 15h7",
-  skills: "M12 3l2.600 5.600L20.500 9.300l-4.300 4.100 1.100 6L12 16.500 6.700 19.400l1.100-6L3.500 9.300l5.900-.7z",
-  keys: "M8 19a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM10.800 12.200L19 4M16 7l3 3M13.500 9.500l2 2",
-  spending: "M3 6h18v12H3zM12 9.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5zM6 9v.01M18 15v.01",
-  people: "M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM2.500 20c0-4 3-6 6.500-6s6.500 2 6.500 6M16 4.500a3.500 3.500 0 0 1 0 6.500M18 14.500c2.200.8 3.500 2.700 3.500 5.500",
-};
-const NAMES = Object.keys(ICONS);
-const title = (name) => name.charAt(0).toUpperCase() + name.slice(1);
+const views = { overview, chats, personalities, prompt, skills, keys, spending, people };
+const NAV = [["overview", "layout-dashboard"], ["chats", "messages-square"], null, ["personalities", "drama"], ["prompt", "scroll-text"], ["skills", "sparkles"],
+  null, ["keys", "key-round"], ["spending", "wallet"], ["people", "users"]];
+const title = (name) => name[0].toUpperCase() + name.slice(1);
+const EVERY = 10000;
+let info = { status: {}, pending: 0, recent: [], personas: [] };
 
-let session = sessionStorage.getItem("session") || "";
-let timer, shown = 0;
-
-function gate(text) {
-  session = "";
-  sessionStorage.removeItem("session");
+/* ------------------------------------------------------------------- frame */
+shell.gate = (text) => {
+  setSession("");
   clearTimeout(timer);
+  document.querySelectorAll("dialog").forEach((d) => d.close());
   $("app").hidden = true;
   $("gate").hidden = false;
   $("gate-text").textContent = text;
+};
+
+const drawer = (open) => { $("side").classList.toggle("open", open); $("shade").classList.toggle("on", open); };
+
+function setTheme(value) {
+  document.documentElement.dataset.theme = value;
+  localStorage.setItem("theme", value);
+}
+function toggleSide() {
+  const side = document.documentElement.dataset.side === "open" ? "rail" : "open";
+  document.documentElement.dataset.side = side;
+  localStorage.setItem("side", side);
+}
+async function lock() {
+  if (!await mayLeave()) return;
+  await call("lock").catch(() => {});
+  shell.gate("Locked. You can close this tab.");
 }
 
-export async function call(path, body = {}, background = false) {
-  let response;
-  try {
-    response = await fetch("/api/" + path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Session": session, ...(background ? { "X-Background": "1" } : {}) },
-      body: JSON.stringify(body),
-    });
-  } catch {
-    const text = "The admin app has stopped. It does that after 15 minutes without use. Start it again for a new link.";
-    gate(text);
-    throw new Error(text);
-  }
-  const data = await response.json();
-  if (response.status === 401) gate(data.error);
-  if (!response.ok) throw new Error(data.error);
-  return data;
+const live = { recent: el("div", { className: "recent" }), count: el("span", { className: "count", hidden: true }), status: el("div", { className: "status" }) };
+function frame() {
+  const nav = el("nav", { "aria-label": "Pages" }, NAV.map((item) => {
+    if (!item) return el("hr");
+    const node = el("a", { href: `#/${item[0]}`, title: title(item[0]) }, icon(item[1]), el("span", {}, title(item[0])), item[0] === "skills" && live.count);
+    node.dataset.view = item[0];
+    return node;
+  }));
+  $("side").replaceChildren(
+    el("div", { className: "brand" }, el("a", { href: "#/overview" }, el("img", { src: "/logo.svg", alt: "", width: 28, height: 28 }), el("span", {}, "Backstage")),
+      button("", toggleSide, { kind: "ghost", icon: "panel-left", label: "Fold the menu (Ctrl+B)" })),
+    el("button", { type: "button", className: "find", onclick: palette, title: "Search (Ctrl+K)" }, icon("search"), el("span", {}, "Search"), el("kbd", {}, "Ctrl K")),
+    nav, live.recent,
+    el("div", { className: "foot" }, live.status, el("div", { className: "row between" },
+      segmented("Colors", [["light", icon("sun")], ["system", icon("monitor")], ["dark", icon("moon")]], document.documentElement.dataset.theme, setTheme),
+      button("", lock, { kind: "ghost", icon: "lock", label: "Lock and close" }))));
+  for (const [node, name] of [...$("side").querySelectorAll(".segmented button")].map((b, i) => [b, ["Light", "Like the system", "Dark"][i]])) { node.title = name; node.setAttribute("aria-label", name); }
+  $("topbar").replaceChildren(button("", () => drawer(true), { kind: "ghost", icon: "menu", label: "Open the menu" }), el("span", { id: "here" }), button("", palette, { kind: "ghost", icon: "search", label: "Search" }));
+  $("shade").onclick = () => drawer(false);
 }
 
-// Runs an action from a button. Returns its result, or null after showing the error.
-export async function run(path, body, done) {
-  try {
-    const data = await call(path, body);
-    if (done) say(done);
-    return data;
-  } catch (error) {
-    say(error.message, true);
-    return null;
-  }
+function drawInfo() {
+  const on = Boolean(info.status.seen), at = location.hash;
+  live.status.className = "status" + (on ? " on" : "");
+  live.status.title = on ? "Running" : "Not running";
+  live.status.replaceChildren(el("i"), el("span", { className: "clip" }, on ? `${info.status.name || "The bot"} is running` : "Bot is not running"));
+  live.count.hidden = !info.pending;
+  live.count.textContent = info.pending;
+  live.recent.replaceChildren(...(info.recent.length ? [el("h2", {}, "Recent chats"), ...info.recent.map((c) =>
+    el("a", { className: "clip", href: link("chats", c.id), "aria-current": at === link("chats", c.id) && "page" }, place(c.title).name))] : []));
+}
+async function updateInfo(background) {
+  const next = await call("shell", {}, background);
+  if (JSON.stringify(next, (k, v) => k === "seen" ? Boolean(v) : v) !== JSON.stringify(info, (k, v) => k === "seen" ? Boolean(v) : v)) { info = next; drawInfo(); }
 }
 
-// Unsaved text: a view sets this to a function that says whether there is any.
-const guard = { dirty: null };
-export const watchChanges = (fn) => { guard.dirty = fn; };
-addEventListener("beforeunload", (event) => { if (guard.dirty?.()) event.preventDefault(); });
-
-function foot(status) {
-  const on = Boolean(status.seen);
-  $("online").replaceChildren(el("span", { className: "dot " + (on ? "good" : "soft") }),
-    on ? `${status.name || "Bot"} is running` : "Bot is not running");
+/* ------------------------------------------------------------------- pages */
+async function mayLeave() {
+  if (unsaved.check?.() && !await ask("Leave without saving?", "Your changes to this page will be lost.", "Leave")) return false;
+  unsaved.check = null;
+  return true;
 }
+addEventListener("beforeunload", (event) => { if (unsaved.check?.()) event.preventDefault(); });
 
-let current = "";
+let current = "", timer, turn = 0, shown = "";
 async function route() {
   if (location.hash === current) return;
-  if (guard.dirty?.() && !await ask("Leave without saving?", "Your changes to this page will be lost.", "Leave")) {
-    history.replaceState(null, "", current);
-    return;
-  }
-  current = location.hash;
-  await render();
+  const wanted = location.hash;
+  if (!await mayLeave()) { history.replaceState(null, "", current); return; }
+  current = wanted;
+  await show();
 }
 
-export async function render(background = false) {
+const compared = (data) => JSON.stringify(data, (key, value) => key === "seen" ? Boolean(value) : value);
+function paint(view, data, arg, fresh) {
+  const main = $("main"), kept = new Map([...main.querySelectorAll("[data-keep]")].map((n) => [n.dataset.keep, n]));
+  const before = scrollY;
+  const node = view.draw(data, arg);
+  const places = [...kept].map(([key, n]) => [key, n.scrollTop, n.scrollHeight - n.scrollTop - n.clientHeight < 60]);
+  main.className = (view.flush ? "flush" : "") + (fresh ? " enter" : "");
+  main.replaceChildren(node);
+  for (const n of main.querySelectorAll("[data-keep]")) {
+    const old = places.find(([key]) => key === n.dataset.keep), end = n.dataset.end;
+    if (end && (fresh || !old || old[2])) n.scrollTop = n.scrollHeight;
+    else if (old && (!fresh || !end)) n.scrollTop = old[1];
+  }
+  scrollTo(0, fresh ? 0 : before);
+  shown = compared(data);
+}
+
+async function show(refresh = false) {
   const [name, ...rest] = (location.hash.slice(2) || "overview").split("/");
-  const view = views[name] ? name : "overview";
-  const turn = background ? shown : ++shown;
+  const id = views[name] ? name : "overview", view = views[id], mine = ++turn;
   clearTimeout(timer);
-  if (!background) guard.dirty = null;
-  try {
-    const argument = decodeURIComponent(rest.join("/"));
-    const page = await views[view]({ argument, background });
-    if (turn !== shown || !session) return;
-    if (page.status) foot(page.status);
-    const main = $("main"), typing = background && main.contains(document.activeElement) && document.activeElement.matches("input, textarea, select");
-    if (!typing && !(background && getSelection().toString())) {
-      main.replaceChildren(page.node);
-      if (!background) {
-        scrollTo(0, 0);
-        document.title = `${title(view)} | Backstage`;
-        $("here").textContent = title(view);
-        for (const link of $("nav").querySelectorAll("a")) {
-          if (link.dataset.view === view) link.setAttribute("aria-current", "page");
-          else link.removeAttribute("aria-current");
-        }
-        $("side").classList.remove("open");
-        $("menu").setAttribute("aria-expanded", "false");
-      }
-      page.after?.();
-    }
-    if (page.pending !== undefined) badge(page.pending);
-    if (page.live) timer = setTimeout(() => render(true), 15000);
-  } catch (error) {
-    if (turn === shown && session) {
-      if (background) timer = setTimeout(() => render(true), 15000);
-      else $("main").replaceChildren(el("div", { className: "view" }, el("h1", {}, "This page could not be loaded"), el("p", {}, error.message)));
-    }
+  let arg = "", slow;
+  if (!refresh) {
+    drawer(false);
+    document.title = `${title(id)} | Backstage`;
+    $("here").textContent = title(id);
+    for (const a of $("side").querySelectorAll("nav a")) if (a.dataset.view === id) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    drawInfo();
+    slow = setTimeout(() => { if (mine === turn) $("main").replaceChildren(el("div", { className: "page loading", "aria-label": "Loading" }, el("i"), el("i"), el("i"), el("i"))); }, 250);
   }
+  try {
+    arg = decodeURIComponent(rest.join("/"));
+    const data = await view.load({ arg, background: false });
+    if (mine !== turn || !signedIn()) return;
+    clearTimeout(slow);
+    unsaved.check = null;
+    paint(view, data, arg, !refresh);
+    updateInfo(true).catch(() => {});
+  } catch (error) {
+    clearTimeout(slow);
+    if (mine === turn && signedIn()) $("main").replaceChildren(empty("This page could not be loaded", error.message, el("a", { href: "#/overview", className: "button" }, "Go to the overview"), mask("oh no", 72)));
+  }
+  schedule(view, arg, mine);
+}
+shell.refresh = () => show(true);
+
+// Refreshes by itself, but never under someone's hands.
+function schedule(view, arg, mine) {
+  timer = setTimeout(async () => {
+    if (mine !== turn || !signedIn()) return;
+    if (!document.hidden) {
+      try {
+        await updateInfo(true);
+        const data = view.live && await view.load({ arg, background: true });
+        const main = $("main"), typing = main.contains(document.activeElement) && document.activeElement.matches("input, textarea, select");
+        const busy = typing || getSelection().toString() || document.querySelector("dialog[open], .menu:not([hidden]), main details[open]");
+        if (mine === turn && data && !busy && compared(data) !== shown) paint(view, data, arg, false);
+      } catch { /* the next round tries again */ }
+    }
+    if (mine === turn && signedIn()) schedule(view, arg, mine);
+  }, EVERY);
 }
 
-export function badge(pending) {
-  const link = $("nav").querySelector("[data-view=skills]");
-  link.querySelector(".count")?.remove();
-  if (pending) link.append(el("span", { className: "count", title: "Waiting for approval" }, String(pending)));
-}
-
-function frame() {
-  $("nav").replaceChildren(...NAMES.flatMap((name) => {
-    const icon = svg("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 1.7, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" },
-      svg("path", { d: ICONS[name] }));
-    const link = el("a", { href: `#/${name}` }, icon, title(name));
-    link.dataset.view = name;
-    return name === "keys" ? [el("div", { className: "gap" }), link] : [link];
-  }));
-  $("menu").onclick = () => {
-    const open = $("side").classList.toggle("open");
-    $("menu").setAttribute("aria-expanded", String(open));
+/* ------------------------------------------------------------ quick search */
+function palette() {
+  if (document.querySelector("dialog[open]")) return;
+  drawer(false);
+  const fixed = [
+    ...NAV.filter(Boolean).map(([name, i]) => ({ text: title(name), icon: icon(i), run: () => go(`/${name}`) })),
+    ...info.personas.map((name) => ({ text: nice(name), note: "Personality", icon: mask(name, 22), run: () => go(link("personalities", name).slice(1)) })),
+    { text: "New personality", icon: icon("plus"), run: () => go("/personalities/+new") },
+    ...[["Light colors", "sun", "light"], ["Dark colors", "moon", "dark"], ["Colors like the system", "monitor", "system"]].map(([text, i, value]) => ({ text, icon: icon(i), run: () => { setTheme(value); frame(); drawInfo(); show(true); } })),
+    { text: "Lock and close", icon: icon("lock"), run: lock },
+  ];
+  const box = el("dialog", { className: "palette", "aria-label": "Search" }), list = el("div", { role: "listbox", id: "found" });
+  const input = el("input", { type: "text", placeholder: "Search pages, personalities and chats", role: "combobox", "aria-expanded": "true", "aria-controls": "found", autocomplete: "off" });
+  let items = [], at = 0, wait, asked = 0;
+  const mark = () => [...list.querySelectorAll("[role=option]")].forEach((n, i) => {
+    n.setAttribute("aria-selected", String(i === at));
+    if (i === at) { n.scrollIntoView({ block: "nearest" }); input.setAttribute("aria-activedescendant", n.id); }
+  });
+  const choose = (item) => { box.close(); item.run(); };
+  const fill = (found = []) => {
+    const q = input.value.trim().toLowerCase();
+    items = [...fixed.filter((i) => i.text.toLowerCase().includes(q)).slice(0, q ? 8 : 8), ...found];
+    at = Math.min(at, Math.max(0, items.length - 1));
+    list.replaceChildren(...(items.length ? items.map((item, i) => el("div", { role: "option", id: `found-${i}`, onclick: () => choose(item), onpointermove: () => { if (at !== i) { at = i; mark(); } } },
+      item.icon, el("span", { className: "clip" }, item.text), item.note && el("span", { className: "soft small clip" }, item.note))) : [el("p", { className: "soft" }, "Nothing found.")]));
+    mark();
   };
-  $("lock").onclick = async () => {
-    if (guard.dirty?.() && !await ask("Leave without saving?", "Your changes to this page will be lost.", "Leave")) return;
-    guard.dirty = null;
-    await call("lock").catch(() => {});
-    gate("Locked. You can close this tab.");
+  input.oninput = () => {
+    at = 0;
+    fill();
+    clearTimeout(wait);
+    const text = input.value.trim(), mine = ++asked;
+    if (text.length > 1) wait = setTimeout(async () => {
+      const found = await call("chats", { search: text }).catch(() => ({ chats: [] }));
+      if (mine === asked) fill(found.chats.slice(0, 8).map((c) => ({ text: place(c.title).name, note: `${c.user_name}: ${c.text}`, icon: icon("messages-square"), run: () => { searchChats(text); go(link("chats", c.id).slice(1)); } })));
+    }, 180);
   };
-  addEventListener("hashchange", route);
+  input.onkeydown = (event) => {
+    if (event.key === "ArrowDown") at = (at + 1) % items.length;
+    else if (event.key === "ArrowUp") at = (at - 1 + items.length) % items.length;
+    else if (event.key === "Enter") { if (items[at]) choose(items[at]); }
+    else return;
+    event.preventDefault();
+    mark();
+  };
+  box.onclick = (event) => { if (event.target === box) box.close(); };
+  box.onclose = () => box.remove();
+  box.append(el("div", { className: "find-box" }, icon("search"), input, el("kbd", {}, "Esc")), list);
+  document.body.append(box);
+  box.showModal();
+  fill();
 }
 
+addEventListener("keydown", (event) => {
+  if (!signedIn() || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+  const act = { k: palette, b: toggleSide }[event.key.toLowerCase()];
+  if (act) { event.preventDefault(); act(); }
+});
+addEventListener("keydown", (event) => { if (event.key === "Escape") drawer(false); });
+
+/* ------------------------------------------------------------------- start */
 const code = location.hash.startsWith("#code=") ? location.hash.slice(6) : "";
 if (code) history.replaceState(null, "", "/");       // keep the link out of the address bar
 frame();
+addEventListener("hashchange", route);
 try {
-  if (code) {
-    session = (await call("login", { code })).session;
-    sessionStorage.setItem("session", session);
-  }
-  if (session) {
-    foot((await call("overview")).status);
+  if (code) setSession((await call("login", { code })).session);
+  if (signedIn()) {
+    info = await call("shell");
     $("gate").hidden = true;
     $("app").hidden = false;
     current = location.hash;
-    await render();
+    await show();
   } else {
-    gate("Open the link shown in the terminal to sign in.");
+    shell.gate("Open the link shown in the terminal to sign in.");
   }
 } catch (error) {
-  $("gate-text").textContent = error.message;
+  shell.gate(error.message);
 }

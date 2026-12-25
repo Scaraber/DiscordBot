@@ -45,6 +45,16 @@ def _id(body: dict, name: str = "id") -> int:
     return int(_number(body, name, 1, 2**53, whole=True))
 
 
+def _day(ts: float) -> str:
+    return datetime.fromtimestamp(ts).astimezone().date().isoformat()
+
+
+def _days(count: int = CHART_DAYS) -> dict[str, int]:
+    """The last days, today included, each with 0."""
+    today = datetime.now().astimezone().date()
+    return {(today - timedelta(days=n)).isoformat(): 0 for n in range(count - 1, -1, -1)}
+
+
 class Api:
     def __init__(self, cfg) -> None:
         self.cfg = cfg
@@ -56,7 +66,7 @@ class Api:
         self.personas = PersonaStore(cfg.personas_dir)
         self.skills = SkillStore(cfg.skills_dir)
         self.actions = {
-            "overview": self.overview,
+            "shell": self.shell, "overview": self.overview,
             "chats": self.list_chats, "chats/open": self.open_chat, "chats/delete": self.delete_chats,
             "chats/keep": self.keep_chats,
             "personas": self.list_personas, "personas/open": self.open_persona, "personas/save": self.save_persona,
@@ -97,25 +107,30 @@ class Api:
                 order.append({"provider": d.provider, "title": provider_title(plan.raw, d.provider), "model": d.model, "free": d.free, "resting": state})
             elif state is None:
                 same["resting"] = None                # another key for it still works
-        start = datetime.fromtimestamp(today).astimezone()
-        days = {(start - timedelta(days=n)).date(): 0 for n in range(CHART_DAYS - 1, -1, -1)}
-        for ts in self.chats.per_day(today - (CHART_DAYS - 1) * 86400 - 3600):
-            day = datetime.fromtimestamp(ts).astimezone().date()
-            if day in days:
+        days = _days()
+        for ts in self.chats.per_day(today - CHART_DAYS * 86400):
+            if (day := _day(ts)) in days:
                 days[day] += 1
         return {
             "status": read_status(),
+            "persona": self._default(),
             "problem": problem,
             "discord_token": bool(env.get("DISCORD_TOKEN", "").strip()),
             "warnings": plan.warnings,
             "order": order,
-            "days": [{"day": day.isoformat(), "messages": n} for day, n in days.items()],
-            "today": {"spent": self.ledger.paid_since(today), "saved": sum(r.list_usd for r in used if r.free),
+            "days": [{"day": day, "messages": n} for day, n in days.items()],
+            "today": {"spent": self.ledger.paid_since(today), "limit": plan.limits.daily_usd, "saved": sum(r.list_usd for r in used if r.free),
                       "failed": sum(r.failed for r in used)},
             "pending_skills": self.skills.list_pending(),
             "keeps_chats": Settings.load().chat_days > 0,
-            "recent": self.chats.conversations(limit=5),
+            "recent": self.chats.conversations(limit=6),
         }
+
+    def shell(self, body: dict) -> dict:
+        """What the sidebar and the quick search show on every page."""
+        return {"status": read_status(), "pending": len(self.skills.list_pending()),
+                "recent": [{"id": c["id"], "title": c["title"]} for c in self.chats.conversations(limit=8)],
+                "personas": self.personas.list_names()}
 
     # ------------------------------------------------------------------ chats
     def list_chats(self, body: dict) -> dict:
@@ -147,8 +162,10 @@ class Api:
 
     def list_personas(self, body: dict) -> dict:
         found = [(name, self.personas.get(name)) for name in self.personas.list_names()]
+        used = self.chats.per_persona()
         return {"default": self._default(),
-                "personas": [{"name": name, "description": p.description, "start": p.prompt[:200]} for name, p in found]}
+                "personas": [{"name": name, "description": p.description, "start": p.prompt[:200],
+                              "answers": used.get(p.name, 0)} for name, p in found]}
 
     def _known_persona(self, body: dict) -> str:
         name = _text(body, "name", 100)
@@ -207,7 +224,9 @@ class Api:
 
     # ----------------------------------------------------------------- skills
     def list_skills(self, body: dict) -> dict:
-        return {"live": self.skills.list_live(), "pending": self.skills.list_pending()}
+        def describe(names: list[str]) -> list[dict]:
+            return [{"name": name, "description": self.skills.description(name)} for name in names]
+        return {"live": describe(self.skills.list_live()), "pending": describe(self.skills.list_pending())}
 
     def open_skill(self, body: dict) -> dict:
         name = _text(body, "name", 100)
@@ -315,11 +334,18 @@ class Api:
         # a free-only list turns paid use off without changing the saved limit
         daily = settings.paid_daily_limit_usd if settings.paid_daily_limit_usd is not None else limits.daily_usd
 
+        days = {day: {"day": day, "free": 0, "paid": 0, "usd": 0.0} for day in _days(30)}
+        for ts, free, usd in self.ledger.calls_since(today - 30 * 86400):
+            if entry := days.get(_day(ts)):
+                entry["free" if free else "paid"] += 1
+                entry["usd"] += 0 if free else usd
+
         def usage(since: float) -> list[dict]:
             return [{**asdict(r), "title": provider_title(raw, r.provider)} for r in self.ledger.rows_since(since)]
         return {
             "daily": daily, "monthly": limits.monthly_usd, "free_only": free_only,
             "today": self.ledger.paid_since(today), "month": self.ledger.paid_since(month_start()),
+            "days": list(days.values()),
             "usage": {"today": usage(today), "month": usage(today - 29 * 86400)},
         }
 

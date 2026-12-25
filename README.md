@@ -48,8 +48,8 @@ Back up personas, skills and usage records: `uv run python -m discordbot.backup 
 ## The admin app
 
 `run --admin` starts Backstage, a private web app for the bot's owner: chats, personalities, the
-full prompt, skills, keys, spending and people. Most changes apply from the next message. It runs
-while you use it and stops after 15 minutes without use.
+full prompt, skills, keys, spending and people. Most changes apply from the next message. Ctrl+K
+finds any page, chat or personality. It runs while you use it and stops after 15 minutes without use.
 
 **Keys** are saved encrypted (AES-256-GCM) in `.discord-bot/keys.db` in your home folder. The key
 that opens them sits elsewhere: in the password store of Windows or macOS, on Linux in
