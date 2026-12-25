@@ -20,6 +20,7 @@ from ..settings import Settings
 from ..skills import SkillStore
 from ..status import read_status
 from ..usage import UsageLedger, day_start, month_start
+from . import discord_check
 
 CHART_DAYS = 14
 
@@ -63,7 +64,7 @@ class Api:
             "prompt": self.prompt, "prompt/save": self.save_prompt,
             "skills": self.list_skills, "skills/open": self.open_skill, "skills/change": self.change_skill,
             "keys": self.keys, "keys/add": self.add_key, "keys/remove": self.remove_key, "keys/switch": self.switch_key,
-            "keys/retry": self.retry_key, "keys/import": self.import_keys,
+            "keys/retry": self.retry_key, "keys/discord": self.check_discord, "keys/import": self.import_keys,
             "lists/add": self.add_list, "lists/edit": self.edit_list, "lists/use": self.use_list,
             "lists/remove": self.remove_list,
             "spending": self.spending, "spending/save": self.save_spending,
@@ -251,14 +252,24 @@ class Api:
                          + sum(bool(in_file.get(name, "").strip()) for name in SHARED)},
         }
 
-    def add_key(self, body: dict) -> dict:
+    async def add_key(self, body: dict) -> dict:
         prefix = _text(body, "prefix", 100)
         known = [e.get("key") for e in load_models()["providers"].values()]
         if prefix not in SHARED and prefix not in known:
             raise Rejected("Unknown provider.")
         list_id = None if prefix in SHARED else _id(body, "list")
-        self.store.add(prefix, _text(body, "value", 1000), list_id, str(body.get("label") or ""))
+        value = _text(body, "value", 1000)
+        if prefix == "DISCORD_TOKEN":
+            self.store.check_format(value)
+            if (await discord_check.check(value.strip()))["state"] == "refused":
+                raise Rejected(discord_check.REFUSED)
+        self.store.add(prefix, value, list_id, str(body.get("label") or ""))
         return self.keys({})
+
+    async def check_discord(self, body: dict) -> dict:
+        """The saved token, or the one in .env."""
+        token = self._plan()[1].get("DISCORD_TOKEN", "").strip()
+        return await discord_check.check(token) if token else {"state": "none"}
 
     def remove_key(self, body: dict) -> dict:
         self.store.remove(_id(body))

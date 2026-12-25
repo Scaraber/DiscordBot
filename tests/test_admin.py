@@ -1,6 +1,7 @@
 import json
 
 import pytest
+from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 from discordbot import config
@@ -89,7 +90,7 @@ async def test_pages_forbid_foreign_scripts_and_framing(page):
         assert response.headers["Cache-Control"] == "no-store"
 
 
-async def test_works_before_any_key_exists_and_never_shows_one(page):
+async def test_works_before_any_key_exists_and_never_shows_one(page, discord):
     await sign_in(page)
     empty = await ok(page, "overview")
     assert empty["order"] == [] and not empty["discord_token"] and empty["status"] == {}
@@ -104,6 +105,58 @@ async def test_works_before_any_key_exists_and_never_shows_one(page):
     assert (await ok(page, "overview"))["order"] == []
     await ok(page, "keys/remove", id=key["id"])
     assert set(KeyStore().load()) == {"DISCORD_TOKEN"}
+
+
+@pytest.fixture
+async def discord(monkeypatch):
+    """Stands in for Discord. Answers with `reply`, and notes the tokens it was given."""
+    async def me(request):
+        server.asked.append(request.headers["Authorization"])
+        return web.json_response(server.reply[1], status=server.reply[0])
+    app = web.Application()
+    app.add_routes([web.get("/me", me)])
+    server = TestServer(app)
+    server.asked, server.reply = [], (200, {"id": "77", "name": "App", "bot": {"username": "Pip"}, "flags": 0,
+                                            "approximate_guild_count": 0})
+    await server.start_server()
+    monkeypatch.setattr("discordbot.admin.discord_check.URL", str(server.make_url("/me")))
+    yield server
+    await server.close()
+
+
+async def test_discord_token_is_checked_when_added(page, discord):
+    await sign_in(page)
+    assert await ok(page, "keys/discord") == {"state": "none"} and discord.asked == []
+    await ok(page, "keys/add", prefix="DISCORD_TOKEN", value=" good-token-value\n")
+    assert discord.asked == ["Bot good-token-value"]
+    found = await ok(page, "keys/discord")
+    assert (found["state"], found["name"], found["servers"]) == ("works", "Pip", 0)
+    assert found["missing"] == ["Server Members Intent", "Message Content Intent"]
+    assert "client_id=77&" in found["invite"] and found["settings"].endswith("/77/bot")
+    for flags in (1 << 15 | 1 << 19, 1 << 14 | 1 << 18):            # small and large bots
+        discord.reply[1]["flags"] = flags
+        assert (await ok(page, "keys/discord"))["missing"] == []
+
+    discord.reply = (401, {"message": "401: Unauthorized"})
+    status, data = await page.call("keys/add", {"prefix": "DISCORD_TOKEN", "value": "wrong-token-value"})
+    assert status == 400 and "doesn't accept" in data["error"]
+    assert KeyStore().load() == {"DISCORD_TOKEN": "good-token-value"}      # the working one stays
+    assert (await ok(page, "keys/discord"))["state"] == "refused"          # it was reset since
+
+    asked = len(discord.asked)
+    assert (await page.call("keys/add", {"prefix": "DISCORD_TOKEN", "value": "two words"}))[0] == 400
+    assert len(discord.asked) == asked
+
+
+async def test_token_is_saved_when_discord_gives_no_answer(page, discord):
+    await sign_in(page)
+    for number, reply in enumerate([(503, {}), (429, {}), (200, []), (200, {"id": "x"})]):
+        discord.reply = reply
+        await ok(page, "keys/add", prefix="DISCORD_TOKEN", value=f"token-value-{number}")
+        assert (await ok(page, "keys/discord"))["state"] == "unknown"
+    await discord.close()
+    await ok(page, "keys/add", prefix="DISCORD_TOKEN", value="token-value-offline")
+    assert KeyStore().load() == {"DISCORD_TOKEN": "token-value-offline"}
 
 
 async def test_bad_input_changes_nothing(page):

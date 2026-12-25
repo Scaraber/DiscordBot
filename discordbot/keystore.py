@@ -182,10 +182,14 @@ class KeyStore:
             return {k.name: self._decrypt(cipher, blobs[k.id], k.prefix) for k in wanted}
 
     # ------------------------------------------------------------------ write
+    @staticmethod
+    def check_format(value: str) -> None:
+        if not _VALUE.fullmatch(value.strip()):
+            raise Rejected("That doesn't look like a key. Paste only the key itself.")
+
     def add(self, prefix: str, value: str, list_id: int | None = None, label: str = "") -> SavedKey:
         value, label = value.strip(), " ".join(label.split())[:60]
-        if not _VALUE.fullmatch(value):
-            raise Rejected("That doesn't look like a key. Paste only the key itself.")
+        self.check_format(value)
         if (list_id is None) != (prefix in SHARED):
             raise Rejected("Choose a key list.")
         with closing(self._connect()) as db, db:
